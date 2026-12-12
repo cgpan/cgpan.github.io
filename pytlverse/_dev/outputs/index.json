@@ -1,0 +1,20 @@
+{
+ "meta": {
+  "slug": "index",
+  "run_at": "2026-12-11T20:28:29",
+  "python": "3.11.7",
+  "pytlverse": "0.1.0",
+  "platform": "Windows-10-10.0.26300-SP0",
+  "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+  "cpu_count": 28,
+  "profile_at_end": "parity",
+  "n_jobs_at_end": 26
+ },
+ "chunks": [
+  {
+   "hash": "0a3001c91f62",
+   "output": "                  param  init_est  tmle_est        se     lower     upper\n0  ATE[Y_{A=4}-Y_{A=1}]  0.100325  0.158586  0.019681  0.120012  0.197159\n",
+   "seconds": 13.937
+  }
+ ]
+}

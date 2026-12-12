@@ -22,8 +22,9 @@ html {
   --color-footer-bg: transparent;
 }
 
+/* the computer's dark mode, unless the visitor chose Light with the theme toggle (data-theme="light") */
 @media (prefers-color-scheme: dark) {
-  :root {
+  html:not([data-theme="light"]) {
     color-scheme: dark;
     --color-bg: #0f1216;
     --color-text: #e7ebee;

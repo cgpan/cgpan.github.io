@@ -1,0 +1,45 @@
+{
+ "meta": {
+  "slug": "sl3",
+  "run_at": "2026-12-11T20:12:22",
+  "python": "3.11.7",
+  "pytlverse": "0.1.0",
+  "platform": "Windows-10-10.0.26300-SP0",
+  "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+  "cpu_count": 28,
+  "profile_at_end": "parity",
+  "n_jobs_at_end": 26
+ },
+ "chunks": [
+  {
+   "hash": "3528f805c6d0",
+   "output": "sl3_Task(nrow=10000, covariates=['pre_hs_math', 'student_ses', 'student_male', 'math_identity_g9', 'course_g9'], outcome=['math_gpa_g9'], outcome_type='continuous')\n",
+   "seconds": 1.854
+  },
+  {
+   "hash": "8dc1ab366072",
+   "output": "",
+   "seconds": 0.0
+  },
+  {
+   "hash": "8fc4df4c2ae1",
+   "output": "Lrnr_xgboost_50_1                     0.6175\nLrnr_xgboost_100_1                    0.0000\nLrnr_xgboost_500_1                    0.0000\nLrnr_mean                             0.0000\nLrnr_glm_fast_TRUE_Cholesky           0.3825\nLrnr_glmnet_deviance_10_1_100_TRUE    0.0000\ndtype: float64\n",
+   "seconds": 3.566
+  },
+  {
+   "hash": "4fb1ec6abe48",
+   "output": "                           learner  coefficients    MSE     se  fold_sd  fold_min_MSE  fold_max_MSE\n                 Lrnr_xgboost_50_1        0.6175 0.1348 0.0019   0.0025        0.1301        0.1401\n                Lrnr_xgboost_100_1        0.0000 0.1388 0.0020   0.0028        0.1343        0.1436\n                Lrnr_xgboost_500_1        0.0000 0.1561 0.0023   0.0031        0.1510        0.1610\n                         Lrnr_mean        0.0000 0.5186 0.0071   0.0244        0.4836        0.5558\n       Lrnr_glm_fast_TRUE_Cholesky        0.3825 0.1411 0.0020   0.0033        0.1351        0.1458\nLrnr_glmnet_deviance_10_1_100_TRUE        0.0000 0.1412 0.0020   0.0033        0.1351        0.1459\n",
+   "seconds": 0.371
+  },
+  {
+   "hash": "d73011f992bc",
+   "output": "predicted: [2.071 2.572 2.351 2.874 3.451]\nobserved:  [1.48  2.444 2.148 2.412 3.366]\n",
+   "seconds": 0.013
+  },
+  {
+   "hash": "f09b3f292023",
+   "output": "       1      2      3      4\n0  0.042  0.736  0.204  0.018\n1  0.010  0.545  0.379  0.066\n2  0.005  0.472  0.412  0.111\n3  0.001  0.253  0.510  0.235\n4  0.001  0.209  0.545  0.245\n",
+   "seconds": 10.343
+  }
+ ]
+}

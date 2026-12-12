@@ -1,0 +1,1373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>(function(){try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+<title>Why pytlverse is fast and lean: a technical report</title>
+<style>
+/* ---------- colour roles (validated categorical slots 1-3, light and dark) ---------- */
+:root{
+  color-scheme:light;
+  --page:#f9f9f9; --surface:#ffffff; --ink:#191919; --ink-2:#666666;
+  --grid:#e7e7e7; --axis:#c2c2c2; --border:rgba(11,11,11,.10);
+  --s-r:#257de0; --s-parity:#f47230; --s-fast:#00b894;
+  --track:#cce3fd; --code:#f1f1f1; --hover:rgba(11,11,11,.04);
+  --shadow:0 1px 2px rgba(0,0,0,.04),0 6px 24px rgba(0,0,0,.05);
+}
+@media (prefers-color-scheme:dark){
+  :root:where(:not([data-theme="light"])){
+    color-scheme:dark;
+    --page:#0b0b0b; --surface:#191919; --ink:#efefef; --ink-2:#9c9c9c;
+    --grid:#303030; --axis:#474747; --border:rgba(255,255,255,.10);
+    --s-r:#338ced; --s-parity:#e76624; --s-fast:#00a888;
+    --track:#0e3d7e; --code:#262626; --hover:rgba(255,255,255,.05);
+    --shadow:none;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --page:#0b0b0b; --surface:#191919; --ink:#efefef; --ink-2:#9c9c9c;
+  --grid:#303030; --axis:#474747; --border:rgba(255,255,255,.10);
+  --s-r:#338ced; --s-parity:#e76624; --s-fast:#00a888;
+  --track:#0e3d7e; --code:#262626; --hover:rgba(255,255,255,.05);
+  --shadow:none;
+}
+
+/* ---------- page ---------- */
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--page);color:var(--ink);
+  font:16px/1.62 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1100px;margin:0 auto;padding:36px 28px 96px}
+h1{font-size:33px;line-height:1.18;font-weight:650;letter-spacing:-.01em;margin:6px 0 14px;max-width:24em}
+h2{font-size:23px;line-height:1.3;font-weight:650;margin:64px 0 10px;padding-top:22px;border-top:1px solid var(--grid)}
+h3{font-size:17px;line-height:1.35;font-weight:650;margin:30px 0 8px}
+p{margin:0 0 14px;max-width:80ch}
+ul,ol{max-width:80ch;padding-left:22px;margin:0 0 14px}
+li{margin:4px 0}
+a{color:inherit;text-decoration:underline;text-decoration-color:var(--axis);text-underline-offset:2px}
+a:hover{text-decoration-color:var(--ink)}
+code{font:13.5px/1.4 ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;background:var(--code);padding:1px 5px;border-radius:4px}
+pre{font:13px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--code);padding:12px 14px;border-radius:8px;overflow-x:auto;max-width:100%}
+pre code{background:none;padding:0}
+.eyebrow{font-size:13px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-2)}
+.lede{font-size:18px;line-height:1.6;max-width:72ch}
+.meta{font-size:13.5px;color:var(--ink-2);margin-top:10px}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.btn{font:inherit;font-size:13px;color:var(--ink);background:var(--surface);border:1px solid var(--border);
+  border-radius:999px;padding:5px 12px;cursor:pointer}
+.btn:hover{background:var(--hover)}
+.muted{color:var(--ink-2)}
+.small{font-size:13.5px}
+.nowrap{white-space:nowrap}
+
+/* ---------- cards, tiles, callouts ---------- */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px 22px;margin:22px 0;box-shadow:var(--shadow)}
+figure.card{margin:26px 0}
+.fig-title{font-size:16px;font-weight:650;margin:0 0 2px}
+.fig-sub{font-size:13.5px;color:var(--ink-2);margin:0 0 10px;max-width:none}
+figcaption{font-size:13px;line-height:1.55;color:var(--ink-2);margin-top:14px;max-width:none}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:26px 0 8px}
+@media (max-width:900px){.tiles{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:480px){.tiles{grid-template-columns:1fr}}
+.tile{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px 18px;box-shadow:var(--shadow)}
+.tile .label{font-size:13.5px;color:var(--ink-2)}
+.tile .value{font-size:36px;font-weight:650;line-height:1.12;margin:6px 0 6px}
+.tile .note{font-size:13px;color:var(--ink-2);line-height:1.45}
+.answer h3{margin-top:0}
+.levers{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:14px 0 4px}
+@media (min-width:1100px){.levers{grid-template-columns:repeat(4,1fr)}}
+@media (max-width:600px){.levers{grid-template-columns:1fr}}
+.lever{border:1px solid var(--border);border-radius:10px;padding:13px 15px;background:var(--page)}
+.lever .n{font-size:12px;font-weight:650;color:var(--ink-2);letter-spacing:.03em}
+.lever .t{font-weight:650;margin:2px 0 4px}
+.lever p{font-size:14px;margin:0;line-height:1.5}
+nav.toc{columns:2 280px;column-gap:28px;font-size:14.5px;margin:8px 0 0}
+nav.toc a{display:block;padding:3px 0;text-decoration:none}
+nav.toc a:hover{text-decoration:underline}
+.note-box{border-left:3px solid var(--axis);padding:4px 0 4px 14px;margin:14px 0;color:var(--ink-2);font-size:14px;max-width:80ch}
+
+/* ---------- tables ---------- */
+.table-wrap{overflow-x:auto;margin:10px 0 6px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--grid);vertical-align:top}
+th{font-weight:600;color:var(--ink-2);font-size:13px;line-height:1.35}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tbody tr:hover{background:var(--hover)}
+td strong{font-weight:650}
+details.tv{margin-top:12px}
+details.tv summary{cursor:pointer;font-size:13px;color:var(--ink-2);user-select:none}
+details.tv summary:hover{color:var(--ink)}
+
+/* ---------- legend & swatches ---------- */
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--ink-2);margin:2px 0 14px}
+.legend .item{display:inline-flex;align-items:center;gap:7px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;flex:none}
+.sw.line{width:18px;height:2px;border-radius:1px}
+.bg-r{background:var(--s-r)} .bg-parity{background:var(--s-parity)} .bg-fast{background:var(--s-fast)}
+.fill-r{fill:var(--s-r)} .fill-parity{fill:var(--s-parity)} .fill-fast{fill:var(--s-fast)}
+.stroke-r{stroke:var(--s-r)} .stroke-parity{stroke:var(--s-parity)} .stroke-fast{stroke:var(--s-fast)}
+
+/* ---------- HTML bar charts ---------- */
+.scroll-x{overflow-x:auto}
+.bt{display:grid;gap:6px 16px;align-items:center;min-width:600px}
+.bt .h{font-size:12.5px;font-weight:600;color:var(--ink-2);line-height:1.3;align-self:end;padding-bottom:2px}
+.bt .g{grid-column:1/-1;font-size:13px;font-weight:650;margin-top:10px;padding-top:6px;border-top:1px solid var(--grid)}
+.bt .g.first{border-top:0;margin-top:2px;padding-top:0}
+.bt .lab{font-size:13.5px;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.bt .lab2{font-size:13.5px;line-height:1.35}
+.bt .lab2 .muted{font-size:12.5px}
+.bt .cell{display:flex;align-items:center;gap:6px;min-width:0}
+.bt .pair{display:flex;flex-direction:column;gap:3px;padding:3px 0}
+.bar{height:14px;border-radius:0 4px 4px 0;flex:none;min-width:2px;cursor:default}
+.bar.thin{height:11px}
+.bar:hover,.bar:focus-visible{filter:brightness(1.12);outline:none}
+.bar:focus-visible{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--ink-2)}
+.val{font-size:12.5px;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--ink)}
+
+/* meter list */
+.meters{display:grid;grid-template-columns:minmax(170px,250px) minmax(140px,1fr) 52px;gap:12px 16px;align-items:center}
+.meters .name{font-size:13.5px;line-height:1.35;overflow-wrap:anywhere}
+.meters .name .muted{font-size:12.5px;display:block}
+.meter{height:10px;background:var(--track);border-radius:5px;position:relative;cursor:default}
+.meter span{position:absolute;left:0;top:0;bottom:0;background:var(--s-r);border-radius:5px}
+.meter:focus-visible{outline:2px solid var(--ink-2);outline-offset:3px}
+.meters .fig{font-variant-numeric:tabular-nums;text-align:right;font-weight:650;font-size:14px}
+.meters .total{border-top:1px solid var(--grid);padding-top:10px}
+@media (max-width:640px){.meters{grid-template-columns:minmax(0,1.2fr) minmax(60px,1fr) 44px;gap:10px 10px} .card{padding:16px}}
+
+/* ---------- SVG charts ---------- */
+.chart svg{display:block;overflow:visible}
+.chart text{fill:var(--ink-2);font-size:12px;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+.chart .tick{font-variant-numeric:tabular-nums}
+.chart .ink{fill:var(--ink)}
+.chart .rowlab{fill:var(--ink);font-size:13px}
+.chart .rowsub{font-size:11.5px}
+.chart .sp{fill:var(--ink);font-size:12.5px;font-variant-numeric:tabular-nums}
+.chart .halo{paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round}
+.gridline{stroke:var(--grid);stroke-width:1}
+.axisline{stroke:var(--axis);stroke-width:1}
+.connector{stroke:var(--axis);stroke-width:2;stroke-linecap:round}
+.series-line{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.dot{stroke:var(--surface);stroke-width:2}
+.phase-line{stroke:var(--axis);stroke-width:1}
+.crosshair{stroke:var(--ink-2);stroke-width:1}
+.hit{fill:transparent;cursor:default}
+.hit:hover,.hit:focus{fill:var(--hover);outline:none}
+
+/* ---------- architecture diagram ---------- */
+.arch{display:grid;grid-template-columns:1fr 1fr;gap:26px}
+@media (max-width:820px){.arch{grid-template-columns:1fr}}
+.arch-title{font-weight:650;font-size:15px;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.box{border:1px solid var(--border);border-radius:10px;padding:12px 14px;background:var(--page)}
+.box-h{font-weight:650;font-size:14px;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.box ul{margin:0;padding-left:18px;font-size:13.5px;line-height:1.5}
+.box li{margin:3px 0}
+.box p{font-size:13.5px;margin:6px 0 0;line-height:1.5}
+.tag{font-size:11.5px;font-weight:600;color:var(--ink-2);border:1px solid var(--axis);border-radius:999px;padding:0 8px;white-space:nowrap}
+.flow{display:flex;gap:12px;margin:0 0 0 20px;padding:10px 0;font-size:12.5px;line-height:1.45;color:var(--ink-2)}
+.flow .rail{width:2px;background:var(--axis);flex:none;position:relative;margin:2px 0}
+.flow .rail::before,.flow .rail::after{content:"";position:absolute;left:-4px;border:5px solid transparent}
+.flow .rail::before{top:-6px;border-bottom-color:var(--axis)}
+.flow .rail::after{bottom:-6px;border-top-color:var(--axis)}
+.cells{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0 6px}
+.cells i{display:block;width:13px;height:13px;border-radius:3px;border:1px solid var(--axis);background:var(--surface)}
+.cells.own i{position:relative}
+.cells.own i::after{content:"";position:absolute;inset:3px;border-radius:1px;background:var(--axis)}
+.shared-data{border:1px dashed var(--axis);border-radius:6px;font-size:12px;color:var(--ink-2);padding:3px 8px;margin-top:4px;display:inline-block}
+.pools{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (max-width:520px){.pools{grid-template-columns:1fr}}
+
+/* ---------- tooltip ---------- */
+#tip{position:fixed;z-index:20;pointer-events:none;background:var(--surface);color:var(--ink);
+  border:1px solid var(--border);border-radius:8px;padding:8px 11px;font-size:13px;line-height:1.5;
+  box-shadow:0 6px 24px rgba(0,0,0,.16);max-width:320px}
+#tip .t-title{color:var(--ink-2);font-size:12.5px;margin-bottom:2px}
+#tip .t-row{white-space:nowrap}
+#tip .t-key{display:inline-block;width:14px;height:2px;border-radius:1px;vertical-align:middle;margin-right:7px}
+#tip .t-val{font-weight:650;font-variant-numeric:tabular-nums}
+#tip .t-txt{color:var(--ink-2);white-space:normal}
+
+footer{margin-top:72px;padding-top:18px;border-top:1px solid var(--grid);font-size:13px;color:var(--ink-2)}
+@media (max-width:640px){main{padding:24px 16px 64px} h1{font-size:27px} .tile .value{font-size:30px}}
+@media print{.btn,details.tv summary{display:none} details.tv{display:block} .card,.tile{box-shadow:none} h2{break-after:avoid} figure{break-inside:avoid}}
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <div class="topbar">
+    <div class="eyebrow"><a href="./">pytlverse guide</a> &middot; <a href="/">cpan.ai</a> &middot; Technical report &middot; pytlverse 0.1.0</div>
+    <button class="btn" id="theme" type="button" aria-label="Switch between light and dark theme">Dark</button>
+  </div>
+  <h1>Why pytlverse runs an order of magnitude faster than the R tlverse, with a fraction of its memory</h1>
+  <p class="lede">pytlverse ports the R packages sl3, tmle3 and tmle3mopttx to Python. It keeps their estimators and,
+  in its default profile, their arithmetic. On the single-stage optimal-rule analysis of Pan et al. (2026) it finishes
+  in 18-22 seconds where the R tlverse needs 3.5 minutes, and its default profile peaks below 1&nbsp;GB of
+  resident memory where R uses 15.6&nbsp;GB. This report traces that difference to its causes: what the R packages
+  spend their time and memory on, and the design decisions in pytlverse that remove it.</p>
+  <p class="meta">Repository: <a href="https://github.com/cgpan/pytlverse">github.com/cgpan/pytlverse</a> &middot;
+  Measurements: one Windows&nbsp;11 workstation (Intel Core i7-14700F, 28 hardware threads, 96&nbsp;GB RAM), 12 October 2026 &middot;
+  Report compiled 10 December 2026</p>
+</header>
+
+<section aria-label="Key numbers">
+  <div class="tiles">
+    <div class="tile"><div class="label">Speed-up, <code>parity</code> profile (default)</div><div class="value">9.9&times;</div>
+      <div class="note">whole command at n&nbsp;=&nbsp;10,000; 11.1&times; at n&nbsp;=&nbsp;30,000</div></div>
+    <div class="tile"><div class="label">Speed-up, <code>fast</code> profile</div><div class="value">11.7&times;</div>
+      <div class="note">whole command at n&nbsp;=&nbsp;10,000; 18.5&times; at n&nbsp;=&nbsp;30,000</div></div>
+    <div class="tile"><div class="label">Peak resident memory, <code>parity</code></div><div class="value">0.94 GB</div>
+      <div class="note">R tlverse: 15.64&nbsp;GB at n&nbsp;=&nbsp;10,000 (16.6&times; more)</div></div>
+    <div class="tile"><div class="label">Value estimate, difference from R</div><div class="value">&minus;0.03 SE</div>
+      <div class="note">R's own difference between two seeds: &minus;0.25&nbsp;SE</div></div>
+  </div>
+</section>
+
+<section class="card answer" aria-label="The short answer">
+  <h3>The short answer</h3>
+  <p>pytlverse is not faster because Python is faster than R. Both tools spend nearly all of their compute in the same
+  C and C++ libraries, and one xgboost fit takes about as long in either: the largest fit of this analysis takes
+  8.6-12.4&nbsp;s in R and 8.2&nbsp;s in pytlverse. The tenfold difference comes from how the pipeline is executed.
+  pytlverse is built on four decisions:</p>
+  <div class="levers">
+    <div class="lever"><div class="n">LEVER 1</div><div class="t">Remove the serial work</div>
+      <p>R's master process is busy for 53-54&nbsp;% of the run, including all of <code>fit_tmle3</code> and the extraction; 26 workers cannot speed that up. pytlverse's calling thread works alone for 0.6&nbsp;s (3&nbsp;%).</p></div>
+    <div class="lever"><div class="n">LEVER 2</div><div class="t">Compute everything once</div>
+      <p>xgboost members share one booster (23&nbsp;% fewer trees), each job fits and predicts in one pass, predictions are cached and rules memoized. R recomputes them on every call.</p></div>
+    <div class="lever"><div class="n">LEVER 3</div><div class="t">Make every parallel job cheap</div>
+      <p>Threads share one copy of the data, the hot loops run without the GIL, process jobs receive large objects once. A job in R's pool costs 4.0-4.6&times; the bare fit; in pytlverse 1.5&times;.</p></div>
+    <div class="lever"><div class="n">LEVER 4</div><div class="t">Schedule for the critical path</div>
+      <p>Each step is one flat list of independent jobs, longest first, and no job waits on another. With 8 workers pytlverse trains the Q and g super learners 3.9&times; faster than R with 26.</p></div>
+  </div>
+  <p style="margin-top:14px;margin-bottom:0">Memory follows from the same design. The <code>parity</code> profile runs in one
+  process whose 26 threads share one copy of the data. R's 28 processes start at 2.3&nbsp;GB and grow to 15.5&nbsp;GB
+  while the jobs run, and every job receives its own serialized copy of the learner and the whole task.</p>
+</section>
+
+<nav class="toc" aria-label="Contents">
+  <a href="#measured">1. What was measured</a>
+  <a href="#results">2. Results</a>
+  <a href="#diagnosis">3. Where the R tlverse spends its time</a>
+  <a href="#design">4. Design overview</a>
+  <a href="#lever1">5. Lever 1: remove the serial work</a>
+  <a href="#lever2">6. Lever 2: compute everything once</a>
+  <a href="#lever3">7. Lever 3: make every parallel job cheap</a>
+  <a href="#lever4">8. Lever 4: schedule for the critical path</a>
+  <a href="#memory">9. Why memory stays low</a>
+  <a href="#correctness">10. Speed without changing the estimator</a>
+  <a href="#limits">11. Limits and next steps</a>
+  <a href="#sources">12. Sources and reproduction</a>
+</nav>
+
+<!-- ======================================================================= -->
+<h2 id="measured">1. What was measured</h2>
+<p>Both tools ran the same analysis step by step, from reading the data to the printed value estimates. The R side is
+the tlverse as an applied user runs it; the Python side is pytlverse with its default settings.</p>
+<div class="table-wrap"><table>
+<tbody>
+<tr><th scope="row">Workload</th><td>The single-stage optimal-rule application of Pan et al. (2026): <code>tmle3_mopttx_blip_revere(type = "blip1")</code> with three super learners, V&nbsp;=&nbsp;10 folds.
+  Q: xgboost with 50, 100 and 500 rounds, mean, glm, lasso, combined by NNLS.
+  g: xgboost 50/100/500, multinomial glmnet, ranger (100 trees), combined by solnp.
+  Blip: xgboost 50/100/500 and glm for each blip column, combined by solnp.
+  Then the CV-TMLE (<code>fit_tmle3</code>), <code>extract_tmle_components</code>, the unconstrained rule and a feasible rule (propensity trimming at 0.03 and a-priori knock-outs), and an <code>Optimizer</code> value update for each rule.</td></tr>
+<tr><th scope="row">Data</th><td>n&nbsp;=&nbsp;10,000 synthetic records with K&nbsp;=&nbsp;4 treatment levels; n&nbsp;=&nbsp;30,000 rows resampled with replacement from them (used for time and memory only).</td></tr>
+<tr><th scope="row">Parallelism</th><td>26 workers each on 28 hardware threads. R: <code>future::plan(multisession, workers = 26)</code>, which is how sl3 parallelises. pytlverse: <code>n_jobs = 26</code>; <code>parity</code> on a thread pool and <code>fast</code> on a process pool (the defaults).</td></tr>
+<tr><th scope="row">Protocol</th><td>Every run a fresh command at below-normal priority, 20&nbsp;s idle before it, no warm-up. R: 2 runs at n&nbsp;=&nbsp;10,000, 1 at 30,000. pytlverse: 3 runs per profile at 10,000, 1 at 30,000.</td></tr>
+<tr><th scope="row">Wall time</th><td>Command start to exit: includes R's package loading and worker start-up, and Python's interpreter start, imports and worker-pool start.</td></tr>
+<tr><th scope="row">Memory</th><td>Every second, the memory of all of the tool's processes was summed; the peak of these sums is reported, as working set (resident memory; pages shared between processes, such as DLLs, count once per process) and private committed bytes. R: 28 processes (launcher, master, 26 workers). pytlverse <code>fast</code>: 28 (main, 26 workers, resource tracker). <code>parity</code>: 1.</td></tr>
+<tr><th scope="row">Software</th><td>R 4.4.1, sl3 1.4.5, tmle3 0.2.0, tmle3mopttx 1.0.0, xgboost 1.7.7.1, glmnet 4.1-8, ranger 0.16.0, future 1.69.0, delayed 0.5.0. Python 3.11.7, pytlverse 0.1.0, numpy 1.26.4, pandas 2.2.3, xgboost 2.1.4, numba 0.65.1, joblib 1.5.1 (loky 3.5.5).</td></tr>
+</tbody></table></div>
+<div class="note-box"><strong>The two profiles.</strong> <code>parity</code> (the default) reproduces R's numerics: xgboost
+<code>exact</code> trees with <code>base_score = 0.5</code>, literal ports of Rsolnp, glmnet's coordinate descent, speedglm and
+<code>glm.fit</code>, and R's random number generator for the folds. <code>fast</code> keeps the same estimators but uses
+xgboost's <code>hist</code> trees and skips the blip column that is identically zero; it agrees with R statistically.</div>
+
+<!-- ======================================================================= -->
+<h2 id="results">2. Results</h2>
+
+<figure class="card" id="fig1">
+  <div class="fig-title">Wall time and peak memory, R tlverse vs pytlverse</div>
+  <div class="fig-sub">Single-stage application, 26 workers each; wall time is the median over runs; memory is summed over all processes</div>
+  <div class="legend" aria-hidden="true">
+    <span class="item"><span class="sw bg-r"></span>R tlverse</span>
+    <span class="item"><span class="sw bg-parity"></span>pytlverse <code>parity</code></span>
+    <span class="item"><span class="sw bg-fast"></span>pytlverse <code>fast</code></span>
+  </div>
+  <div class="scroll-x"><div id="fig1-chart"></div></div>
+  <figcaption>Each column has its own scale, shared across both data sizes. Hover or focus a bar for the individual runs and the ratio to R.</figcaption>
+  <div id="fig1-table"></div>
+</figure>
+
+<ul>
+  <li><strong>Time.</strong> The whole command was 9.9&times; (<code>parity</code>) and 11.7&times; (<code>fast</code>) faster than R at
+  n&nbsp;=&nbsp;10,000, and 11.1&times; and 18.5&times; faster at n&nbsp;=&nbsp;30,000. Measured by each script's own timer, from reading
+  the data to the estimates, the pipeline alone was 11.3&times; and 14.4&times; faster at 10,000, and 11.8&times; and 21.4&times; at 30,000.</li>
+  <li><strong>Scaling with n.</strong> Tripling n multiplied the wall time by 2.32 in R, 2.07 in <code>parity</code> and 1.47 in <code>fast</code>.</li>
+  <li><strong>Memory.</strong> <code>parity</code> used 6.3-6.9&times; less private memory and 14-17&times; less resident memory than R.
+  <code>fast</code> used about as much private memory as R at n&nbsp;=&nbsp;10,000 (16.00 vs 16.22&nbsp;GB) and 1.3&times; less at 30,000.
+  Its footprint is mostly 26 copies of the Python compute stack, one per worker process, so it barely grows with n
+  (9.95&nbsp;&rarr;&nbsp;11.09&nbsp;GB resident, against R's 15.64&nbsp;&rarr;&nbsp;21.66&nbsp;GB).</li>
+  <li><strong>Repeated fits.</strong> A simulation study fits the pipeline many times in one session. With the pool already running, each
+  further fit at n&nbsp;=&nbsp;10,000 took 19.2-20.0&nbsp;s (<code>parity</code>) or 5.8-6.0&nbsp;s (<code>fast</code>), against R's 210&nbsp;s pipeline.</li>
+  <li><strong>Same answers.</strong> Every repeated run of a tool gave identical estimates. The <code>parity</code> estimate differed from R's by
+  0.03 of R's standard error (section 10).</li>
+</ul>
+
+<!-- ======================================================================= -->
+<h2 id="diagnosis">3. Where the R tlverse spends its time</h2>
+<p>Each script timed its own phases. Plotted on a logarithmic scale, the gap between R and pytlverse grows along the
+pipeline: it is smallest in the phase that R already runs in parallel and largest in the phases that R runs serially.</p>
+
+<figure class="card" id="fig2">
+  <div class="fig-title">Time per pipeline phase, n&nbsp;=&nbsp;10,000</div>
+  <div class="fig-sub">Median seconds per phase on a logarithmic axis (each gridline is ten times the previous one)</div>
+  <div class="legend" aria-hidden="true">
+    <span class="item"><span class="sw bg-r"></span>R tlverse</span>
+    <span class="item"><span class="sw bg-parity"></span>pytlverse <code>parity</code></span>
+    <span class="item"><span class="sw bg-fast"></span>pytlverse <code>fast</code></span>
+  </div>
+  <div class="chart scroll-x" id="fig2-chart"></div>
+  <figcaption>In a fresh command the <code>fast</code> profile starts its 26 worker processes inside the initial-likelihood phase; with a
+  running pool that phase takes 3.5-3.9&nbsp;s. At n&nbsp;=&nbsp;30,000 the speed-ups are 5.6&times;&thinsp;/&thinsp;8.5&times; (initial likelihood),
+  20&times;&thinsp;/&thinsp;71&times; (<code>make_params</code>), 139&times;&thinsp;/&thinsp;128&times; (<code>fit_tmle3</code>) and 767&times; (extraction); see the table.</figcaption>
+  <div id="fig2-table"></div>
+</figure>
+
+<p>The initial likelihood trains the Q and g super learners: 121 base-learner fits that sl3 does dispatch to its 26
+workers. Here R is closest, 6.8-6.9&times; slower. The later phases, <code>make_params</code> (17-49&times;), <code>fit_tmle3</code>
+(65-78&times;) and the extraction (about 900&times;), are where R works serially. The instrumented R runs show this directly: R's
+own CPU clock (<code>proc.time()</code>) counts the master process's compute time, and in those phases it nearly equals the wall time.</p>
+
+<figure class="card" id="fig3">
+  <div class="fig-title">Share of R's wall time during which the master R process is computing</div>
+  <div class="fig-sub">Master-process CPU seconds divided by wall seconds, per phase; mean of two instrumented R runs (n&nbsp;=&nbsp;10,000, 26 workers)</div>
+  <div id="fig3-chart"></div>
+  <figcaption>In <code>fit_tmle3</code> and the extraction the master's CPU time slightly exceeds the wall time, so the share is shown as 100&nbsp;%.
+  During the initial likelihood the workers do most of the work and the master is busy 12&nbsp;% of the time. Source: <code>r_baseline/outputs/demo01/timings*.csv</code> (runs of 193&nbsp;s and 296&nbsp;s).</figcaption>
+  <div id="fig3-table"></div>
+</figure>
+
+<h3>How sl3 executes a pipeline</h3>
+<p>The port's specification documents sl3 1.4.5's execution model from its sources and from the installed
+<code>delayed</code> 0.5.0 and <code>future</code> 1.69.0 packages (<code>docs/spec/02_sl3_ensemble.md</code>, sections 0.4, 4 and 16):</p>
+<ul>
+  <li><strong>Only leaf trainings are parallel.</strong> sl3 builds a <code>delayed</code> task graph. Only the training of one base learner on one fold, and
+  each metalearner fit, is dispatched to a <code>future</code> worker. Building the graph, which includes generating the blip pseudo-outcomes for every
+  fold, and every <code>predict</code>, <code>chain</code> and <code>predict_fold</code> run sequentially in the master process.</li>
+  <li><strong>One job per scheduling step.</strong> The <code>delayed</code> scheduler launches at most one job per step and polls the running jobs, sleeping 10&nbsp;ms when nothing changed.</li>
+  <li><strong>The whole task travels with every job.</strong> Each job is a <code>future()</code> whose globals are the fully evaluated arguments: the learner and
+  the task, including its entire <code>Shared_Data</code> table with every column added so far. They are serialised to a worker for every job,
+  and the fitted model is serialised back. On a 2,000-row toy super learner, <code>plan(multisession, workers = 4)</code> took 7.5&nbsp;s against 0.8&nbsp;s sequentially.</li>
+  <li><strong>Nothing is remembered.</strong> Predictions and rules are recomputed on every call.</li>
+</ul>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Serial step in R (instrumented runs, n&nbsp;=&nbsp;10,000)</th><th class="num">R</th><th>What pytlverse does instead</th><th>pytlverse (<code>parity</code>)</th></tr></thead>
+<tbody>
+<tr><td>Blip pseudo-outcomes: Q and g predicted on the 4 counterfactual tasks for the full fit and every fold (<code>blip_revere_function</code>, 14 calls in the master)</td><td class="num">58-82 s</td>
+  <td>One prefetch batch of 176 prediction jobs (every counterfactual task &times; 12 fold variants); g is predicted once per fold variant for all levels. The generator then only reads arrays.</td><td class="nowrap">0.19 s</td></tr>
+<tr><td><code>rule()</code> during <code>fit_tmle3</code>: 8 calls, each re-predicting the blip super learner</td><td class="num">11.5-19.0 s</td>
+  <td>The rule is computed once per (V content and folds, fold variant) and memoized.</td><td>part of <code>fit_tmle3</code>'s 0.26 s</td></tr>
+<tr><td><code>predict_fold</code> on a fitted super learner, recomputed on every call</td><td class="num">0.2-1.8 s per call</td>
+  <td>Predictions cached per (task, fold variant); later calls are look-ups plus the metalearner.</td><td>1.5-2.2 ms per call</td></tr>
+<tr><td><code>extract_tmle_components</code>: six steps that re-predict blips, propensities and counterfactual outcomes</td><td class="num">5.3-9.1 s</td>
+  <td>Reads the cached and memoized arrays.</td><td class="nowrap">0.008 s</td></tr>
+</tbody></table></div>
+
+<!-- ======================================================================= -->
+<h2 id="design">4. Design overview</h2>
+<p>pytlverse mirrors R's API (<code>Lrnr_sl</code>, <code>tmle3_Task</code>, <code>fit_tmle3</code>, <code>tmle3_mopttx_blip_revere</code>, ...) but not its execution model.
+The two models side by side:</p>
+
+<figure class="card" id="fig-arch">
+  <div class="fig-title">Execution model: R tlverse vs pytlverse</div>
+  <div class="fig-sub">What runs where, and what crosses between the main process and the workers</div>
+  <div class="arch">
+    <div>
+      <div class="arch-title"><span class="sw bg-r"></span>R tlverse: sl3 + delayed + future (multisession)</div>
+      <div class="box">
+        <div class="box-h">Master R process <span class="tag">serial</span></div>
+        <ul>
+          <li>builds the <code>delayed</code> graph eagerly, including the blip pseudo-outcomes for every fold</li>
+          <li>scheduler launches one job per step and polls every 10&nbsp;ms</li>
+          <li>every <code>predict</code>, <code>chain</code> and <code>predict_fold</code>, recomputed on each call</li>
+          <li>CV-TMLE update; <code>rule()</code> recomputed on every call</li>
+        </ul>
+      </div>
+      <div class="flow"><div class="rail" aria-hidden="true"></div>
+        <div>down, for every job: the learner and the whole task (its <code>Shared_Data</code> table with every column) are serialised to a worker<br>
+        up: the fitted model is serialised back</div></div>
+      <div class="box">
+        <div class="box-h">26 R worker sessions <span class="tag">26 separate heaps</span></div>
+        <div class="cells own" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <p>Each job: deserialise its own copy of the task and learner, fit one learner on one fold, serialise the fit.</p>
+      </div>
+    </div>
+    <div>
+      <div class="arch-title"><span class="sw bg-parity"></span><span class="sw bg-fast"></span>pytlverse: flat job engine</div>
+      <div class="box">
+        <div class="box-h">Calling thread <span class="tag">0.6 s per fit</span></div>
+        <ul>
+          <li>turns each step into ONE flat list of leaf jobs (<code>TrainPlan</code> &rarr; <code>run_jobs</code>)</li>
+          <li>metalearners (NNLS, solnp), TMLE update, memoized rules</li>
+          <li>prediction caches keyed by task and fold variant</li>
+        </ul>
+      </div>
+      <div class="flow"><div class="rail" aria-hidden="true"></div>
+        <div>down: jobs, most expensive first; large objects by reference<br>
+        up: results with their fused predictions</div></div>
+      <div class="pools">
+        <div class="box">
+          <div class="box-h">Thread pool <span class="tag"><code>parity</code></span></div>
+          <div class="cells" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <span class="shared-data">one shared copy of the data</span>
+          <p>26 threads in one process; xgboost and numba kernels release the GIL; BLAS and OpenMP at one thread per job.</p>
+        </div>
+        <div class="box">
+          <div class="box-h">Process pool <span class="tag"><code>fast</code></span></div>
+          <div class="cells own" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <span class="shared-data">objects shipped once via shared memory</span>
+          <p>26 persistent loky workers; each caches the objects it received and drops those the parent released.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+  <figcaption>Sources: sl3 1.4.5 / delayed 0.5.0 behaviour as documented in <code>docs/spec/02_sl3_ensemble.md</code>; pytlverse
+  <code>src/pytlverse/parallel/engine.py</code>, <code>parallel/_shipping.py</code>, <code>sl3/learners/base.py</code>.</figcaption>
+</figure>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Lever</th><th>What pytlverse does</th><th>Where in the code</th><th>Measured effect (n&nbsp;=&nbsp;10,000)</th></tr></thead>
+<tbody>
+<tr><td><strong>1. Remove the serial work</strong></td><td>Pseudo-outcomes from one prefetch batch; memoized rules and blips; cached predictions; the calling thread keeps only light orchestration</td>
+  <td><code>tmle3mopttx/optimal_rule_revere.py</code>, <code>tmle3/likelihood.py</code> (<code>Likelihood.prefetch</code>, <code>Likelihood_cache</code>)</td>
+  <td><code>make_params</code> 103&nbsp;&rarr;&nbsp;6.0&nbsp;s; <code>fit_tmle3</code> 20&nbsp;&rarr;&nbsp;0.26&nbsp;s; extraction 7&nbsp;&rarr;&nbsp;0.008&nbsp;s</td></tr>
+<tr><td><strong>2. Compute everything once</strong></td><td>xgboost members that differ only in <code>nrounds</code> share one booster; fused fit + predict jobs; <code>fast</code>: <code>hist</code> trees, no zero blip column</td>
+  <td><code>sl3/learners/xgboost.py</code> (<code>_share_key</code>, <code>SharedXGBooster</code>), <code>sl3/learners/base.py</code> (<code>fit_and_predict</code>, <code>PredictionCache</code>)</td>
+  <td>23&nbsp;% fewer xgboost trees (<code>parity</code>), 32&nbsp;% (<code>fast</code>); Q + g: 123 R jobs &rarr; 77</td></tr>
+<tr><td><strong>3. Make every parallel job cheap</strong></td><td>Threads share the data; all boosting rounds in one GIL-free call; 115 compiled numba kernels; BLAS/OpenMP at one thread; process jobs get large objects once</td>
+  <td><code>parallel/engine.py</code>, <code>parallel/_shipping.py</code>, <code>sl3/_glmnet/</code>, <code>sl3/learners/ranger.py</code></td>
+  <td>A job costs 1.5&times; its bare fit under full load (R: 4.0-4.6&times;); a 176-job prediction batch 2.10&nbsp;&rarr;&nbsp;0.85&nbsp;s with shipping</td></tr>
+<tr><td><strong>4. Schedule for the critical path</strong></td><td>One flat job list per step; Q and g in one batch; longest job first; nested calls run inline, so no worker waits</td>
+  <td><code>parallel/engine.py</code> (<code>run_jobs</code>, <code>Job.cost</code>), <code>sl3/learners/base.py</code> (<code>TrainPlan</code>, <code>run_plans</code>)</td>
+  <td>The Q + g batch takes as long as its longest job (11.6&nbsp;s); 8 workers beat R's 26 by 3.9&times;</td></tr>
+</tbody></table></div>
+
+<!-- ======================================================================= -->
+<h2 id="lever1">5. Lever 1: remove the serial work</h2>
+<p>With 26 workers, the serial part of a pipeline sets its floor (Amdahl's law). In R that part is large: the master
+process computes for 53-54&nbsp;% of the wall time, roughly 100-160&nbsp;s, and adding workers cannot shorten it. pytlverse keeps
+R's API and estimator definitions but turns every computation with a meaningful cost into parallel leaf jobs. What remains in the
+calling thread (planning, the NNLS and solnp metalearners, the TMLE fluctuation, the rules, the extraction) takes 0.57&nbsp;s of a 17.9&nbsp;s
+<code>parity</code> pipeline, 3&nbsp;%. A profile of that thread shows 17.3 of the 17.9&nbsp;s spent waiting for the pool.</p>
+<ul>
+  <li><strong>Prefetch, then look up.</strong> Before the blip super learner is trained, the rule object requests every nuisance prediction it
+  will need, Q and g on all K counterfactual tasks for all 12 fold variants (full, validation, folds 0-9), as one batch of 176 prediction
+  jobs. g is predicted once per fold variant for all levels, because its predictions do not depend on the regression task's outcome. The
+  pseudo-outcome generator then reads arrays. In R, this generation runs in the master during graph construction.</li>
+  <li><strong>Memoized rules and blips.</strong> A rule is computed once per (V content and folds, fold variant) and served from memory afterwards,
+  with deterministic tie-breaking (first maximum). R recomputes the rule about ten times per fit with fresh random <code>max.col</code>
+  tie-breaks, which can also stop a fit with an "out of sync" error.</li>
+  <li><strong>Prediction caches.</strong> Each fitted learner caches its predictions per (task, fold variant), and tmle3's
+  <code>Likelihood_cache</code> is keyed by the task including its folds. No identical (fit, task, fold) prediction is computed twice.</li>
+</ul>
+
+<!-- ======================================================================= -->
+<h2 id="lever2">6. Lever 2: compute everything once</h2>
+<p><strong>Shared boosters.</strong> Boosting is sequential: the first k trees of a 500-round model are the k-round model. Learners
+that differ only in <code>nrounds</code> therefore share one booster trained to the largest <code>nrounds</code>, and each member predicts with
+<code>iteration_range = (0, k)</code>. The members' predictions are those of separately trained models (the end-to-end comparison with R in section 10 includes
+them), and the separate 50- and 100-round fits disappear: 650 boosting rounds per fit become 500.</p>
+<p><strong>Fused fit and predict.</strong> A training job fits on its fold's training rows and, in the same job, predicts the rows that are
+needed next (the fold's validation rows, or the whole task for the full fit) and stores them in the fitted learner's prediction cache. No
+separate prediction pass over the fits is needed; the counterfactual predictions come from the single prefetch batch of section 5.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Work per single-stage fit</th><th>R tlverse</th><th>pytlverse <code>parity</code></th><th>pytlverse <code>fast</code></th></tr></thead>
+<tbody>
+<tr><td>Q and g super learners: parallel jobs</td><td>121 base-learner fits + 2 metalearner jobs</td><td>77 jobs (11 fold and full fits &times; 7); metalearners in the calling thread</td><td>77 jobs</td></tr>
+<tr><td>Blip super learner: parallel jobs</td><td>176 univariate fits + 1 metalearner job</td><td>88 jobs</td><td>66 jobs (the zero reference column is not fitted)</td></tr>
+<tr><td>xgboost trees grown (computed from the libraries)</td><td class="num" style="text-align:left">64,350</td><td>49,500 (&minus;23&nbsp;%)</td><td>44,000 (&minus;32&nbsp;%), <code>hist</code> method</td></tr>
+<tr><td>Pseudo-outcome generation</td><td>14 serial calls in the master</td><td>1 batch of 176 prediction jobs</td><td>same</td></tr>
+<tr><td>Rule evaluations</td><td>about 10, each re-predicting the blip super learner</td><td>1 per (V, fold variant), memoized</td><td>same</td></tr>
+<tr><td><code>predict_fold</code> on a fitted super learner</td><td>recomputed on every call</td><td>cached per (task, fold variant)</td><td>same</td></tr>
+</tbody></table></div>
+<p class="small muted">Trees: Q grows 50&nbsp;+&nbsp;100&nbsp;+&nbsp;500 rounds per fit in R and 500 shared rounds in pytlverse; g's multi-class objective grows one tree per class (K&nbsp;=&nbsp;4) and round;
+the blip library fits each of its 4 columns (3 in <code>fast</code>); all over 11 fits (10 folds and the full data).</p>
+
+<p>What remains is real compute, and most of it is xgboost. The profile below sums each learner's job-seconds over a whole
+<code>parity</code> and <code>fast</code> pipeline.</p>
+
+<figure class="card" id="fig4">
+  <div class="fig-title">Compute by learner, one pipeline at n&nbsp;=&nbsp;10,000</div>
+  <div class="fig-sub">Job-seconds summed over all jobs of each learner, measured under full load with 26 workers; every other learner &lt; 2 job-seconds</div>
+  <div class="legend" aria-hidden="true">
+    <span class="item"><span class="sw bg-parity"></span>pytlverse <code>parity</code> (xgboost <code>exact</code>)</span>
+    <span class="item"><span class="sw bg-fast"></span>pytlverse <code>fast</code> (xgboost <code>hist</code>)</span>
+  </div>
+  <div class="scroll-x"><div id="fig4-chart"></div></div>
+  <figcaption>xgboost is about 87&nbsp;% of the <code>parity</code> profile's compute. <code>hist</code> trees cut it 4.5-5.3&times;, and skipping the identically-zero
+  blip reference column (R fits it and predicts about 1e-10) saves another 9&nbsp;job-seconds. ranger and glmnet then become the largest costs. Source: <code>docs/BENCHMARKS.md</code> section 3.4.</figcaption>
+  <div id="fig4-table"></div>
+</figure>
+
+<!-- ======================================================================= -->
+<h2 id="lever3">7. Lever 3: make every parallel job cheap</h2>
+
+<h3>7.1 Threads and one copy of the data</h3>
+<p>The <code>parity</code> profile runs its jobs on a persistent thread pool. Every job reads the same column store, fold sets and fitted
+boosters by reference; nothing is serialised, copied or started per job. R's <code>multisession</code> workers are separate processes, so every
+job pays for serialising its inputs, transferring them, and returning the fit. The instrumented R runs record how long each job held the pool,
+from launch until the scheduler saw it finish, and also timed each learner's fit alone on one thread:</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Q and g super-learner batch, n&nbsp;=&nbsp;10,000</th><th class="num">jobs</th><th class="num">sum of job times in the pool</th><th class="num">same fits alone, one thread</th><th class="num">ratio</th></tr></thead>
+<tbody>
+<tr><td>R tlverse, run 1</td><td class="num">123</td><td class="num">826.8 s</td><td class="num">204.9 s</td><td class="num"><strong>4.0&times;</strong></td></tr>
+<tr><td>R tlverse, run 2</td><td class="num">123</td><td class="num">1,322.4 s</td><td class="num">289.9 s</td><td class="num"><strong>4.6&times;</strong></td></tr>
+<tr><td>pytlverse <code>parity</code> (threads)</td><td class="num">77</td><td class="num">189-194 s</td><td class="num">128.6 s</td><td class="num"><strong>1.5&times;</strong></td></tr>
+</tbody></table></div>
+<p class="small muted">R's job time includes serialising the inputs, the transfer, the fit, returning the result and the scheduler's polling delay. The single-thread
+fits use all 10,000 rows while fold fits use 9,000, so R's ratio is a lower bound. pytlverse's job time is measured inside the worker; with 26 busy threads on 20 cores
+each job runs about 1.5&times; slower than alone.</p>
+
+<h3>7.2 No global interpreter lock in the hot loops</h3>
+<ul>
+  <li><strong>xgboost.</strong> <code>xgb.train</code> returns to Python after every boosting round, and each return must re-acquire the GIL. Next to one
+  busy Python thread, a 500-round <code>hist</code> fit slowed from 1.1&nbsp;s to 12.3&nbsp;s. <code>Lrnr_xgboost</code> instead runs all rounds in one
+  <code>nogil</code> numba call of <code>XGBoosterUpdateOneIter</code>: the same C calls in the same order, so the model does not change, and the fit
+  next to the busy thread takes 1.2&nbsp;s.</li>
+  <li><strong>Compiled kernels.</strong> glmnet's coordinate descent, the ranger tree builder, the solnp optimiser, R's random number generator and the R-exact
+  numerics are 115 numba kernels, 114 of them compiled with <code>nogil=True</code>. They are compiled once (about 25&nbsp;s on first use) and cached on disk.</li>
+</ul>
+
+<h3>7.3 One BLAS and OpenMP thread per job</h3>
+<p>Inside pool jobs, BLAS and OpenMP are limited to one thread (<code>threadpoolctl</code>, reference counted), and process workers start with
+<code>OMP_NUM_THREADS=1</code>. This prevents 26 jobs from each starting a full set of BLAS threads, and it is part of the determinism guarantee:
+multi-threaded reductions add in an order that depends on the thread count.</p>
+
+<h3>7.4 Process workers for the <code>fast</code> profile</h3>
+<p>The <code>fast</code> profile runs on a persistent loky process pool, for a measured reason. Its learners (xgboost <code>hist</code>'s histogram buffers, the work arrays of the
+numba ranger and glmnet kernels) allocate blocks of 16&nbsp;KB and more at high rates, and the Windows process heap serves blocks of that size
+through one lock. In one process the threads queue on it:</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Allocate and free one block, 200,000 times (nogil numba loop)</th><th class="num">128&nbsp;B</th><th class="num">2&nbsp;KB</th><th class="num">8&nbsp;KB</th><th class="num">16&nbsp;KB</th><th class="num">32&nbsp;KB</th></tr></thead>
+<tbody>
+<tr><td>1 thread</td><td class="num">6.4 ms</td><td class="num">6.2 ms</td><td class="num">6.1 ms</td><td class="num">15.9 ms</td><td class="num">19.5 ms</td></tr>
+<tr><td>13 threads at once (13&times; the work)</td><td class="num">14.7 ms</td><td class="num">11.4 ms</td><td class="num">11.7 ms</td><td class="num">3,621 ms</td><td class="num">3,650 ms</td></tr>
+<tr><td>ratio</td><td class="num">2.3</td><td class="num">1.9</td><td class="num">1.9</td><td class="num"><strong>227</strong></td><td class="num"><strong>187</strong></td></tr>
+</tbody></table></div>
+<p>Separate processes have separate heaps, so <code>backend="auto"</code> picks processes for <code>fast</code> and threads for <code>parity</code>, whose xgboost <code>exact</code>
+fits are equally fast either way. Measured on the full pipeline with 26 workers, each configuration in a fresh interpreter:</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Profile / backend</th><th class="num">first run (pool start included)</th><th class="num">later runs (median)</th><th>verdict</th></tr></thead>
+<tbody>
+<tr><td><code>parity</code> / threads</td><td class="num">22.5 s</td><td class="num">21.8 s</td><td>default for <code>parity</code>: no start-up, data shared for free</td></tr>
+<tr><td><code>parity</code> / processes</td><td class="num">31.7 s</td><td class="num">23.2 s</td><td>no gain once warm, 9 s slower cold</td></tr>
+<tr><td><code>fast</code> / threads</td><td class="num">11.2 s</td><td class="num">11.7 s (8.6-27.6)</td><td>erratic, and slower with every further run in the process</td></tr>
+<tr><td><code>fast</code> / processes</td><td class="num">16.0 s</td><td class="num">7.0 s</td><td>default for <code>fast</code>: 1.7&times; faster and stable</td></tr>
+</tbody></table></div>
+<p>A process pool must move data between processes, so the engine pickles jobs itself and ships each large immutable object (a column store, a fold
+set, a fitted booster) <strong>once</strong> into shared memory; every job then carries a reference, and each worker unpickles an object once and caches it.
+Before this, one 176-job prediction batch pickled 450&nbsp;MB and the 77-job Q + g batch returned 413&nbsp;MB, mostly copies of the same few objects.
+The pool itself is owned by the engine and never shrinks; when joblib's shared executor was shrunk by short batches and regrown by long ones, the
+<code>fast</code> pipeline took 29-32&nbsp;s instead of 8&nbsp;s.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Engine overhead</th><th>Measured</th></tr></thead>
+<tbody>
+<tr><td>200 trivial jobs, pool already running</td><td>threads 1.35 ms per batch; processes 75 ms per batch</td></tr>
+<tr><td>176 prediction jobs (task + fitted 500-round booster), n&nbsp;=&nbsp;10,000, processes</td><td>0.85 s with shipping, 2.10 s without</td></tr>
+<tr><td>the same at n&nbsp;=&nbsp;100,000 (compute-bound)</td><td>8.0 s with shipping, 9.5 s without; 14 MB sent once instead of with every job</td></tr>
+<tr><td>first <code>fast</code> Q + g batch with a fresh 26-worker pool</td><td>11.8 s (5.0 s with a running pool; <code>warm_up()</code> starts the pool ahead of time)</td></tr>
+</tbody></table></div>
+
+<!-- ======================================================================= -->
+<h2 id="lever4">8. Lever 4: schedule for the critical path</h2>
+<p>Every learner builds a <code>TrainPlan</code>: a flat list of leaf jobs plus a finaliser. Ensembles merge their members' plans, so one super learner
+is one flat list of (fold or full fit) &times; base learner, and <code>run_plans</code> trains several super learners together: the Q and g learners
+of a stage are one batch of 77 jobs, and a multi-stage analysis fits the g models of all stages in one batch up front. <code>run_jobs</code> starts
+jobs in decreasing estimated cost, so the longest job (the 500-round, full-data, multi-class g fit: 8.2&nbsp;s alone, 11.6&nbsp;s under load) starts
+first and finishes with the batch. A nested <code>run_jobs</code> inside a worker runs inline, so a worker never blocks on other jobs.</p>
+
+<figure class="card" id="fig5">
+  <div class="fig-title">Training the Q and g super learners vs number of workers, n&nbsp;=&nbsp;10,000</div>
+  <div class="fig-sub">Wall seconds for the 77-job batch and its metalearners, median of repeated runs with the pool running</div>
+  <div class="legend" aria-hidden="true">
+    <span class="item"><span class="sw line bg-parity"></span>pytlverse <code>parity</code> (threads)</span>
+    <span class="item"><span class="sw line bg-fast"></span>pytlverse <code>fast</code> (processes)</span>
+    <span class="item"><span class="sw bg-r" style="border-radius:50%"></span>R tlverse, 26 workers</span>
+  </div>
+  <div class="chart scroll-x" id="fig5-chart"></div>
+  <figcaption>With one worker the jobs run sequentially. The <code>parity</code> curve flattens after 16 workers because the batch can finish no earlier than its
+  longest job, which must stay single-threaded: xgboost <code>exact</code> models depend on the thread count (section 10). R's point is its median
+  initial-likelihood phase in the benchmark of section 2 (77.6-80.8&nbsp;s). Sources: <code>docs/BENCHMARKS.md</code> section 1.1, <code>benchmarks/results/results.md</code>.</figcaption>
+  <div id="fig5-table"></div>
+</figure>
+
+<p>Even with one worker, pytlverse trains this batch in 128.8&nbsp;s, only 1.6&times; slower than R with 26. At larger n both profiles become bound by
+their single longest job; this is the limit of the current design:</p>
+<div class="table-wrap"><table>
+<thead><tr><th class="num">n</th><th class="num">K</th><th class="num"><code>parity</code>, s</th><th class="num">longest job, s</th><th class="num"><code>fast</code>, s</th><th class="num">longest job, s</th><th><code>fast</code>'s longest job</th></tr></thead>
+<tbody>
+<tr><td class="num">10,000</td><td class="num">4</td><td class="num">20.7</td><td class="num">13.1</td><td class="num">6.5</td><td class="num">2.8</td><td>g xgboost, 500 rounds</td></tr>
+<tr><td class="num">10,000</td><td class="num">7</td><td class="num">36.4</td><td class="num">23.6</td><td class="num">11.5</td><td class="num">5.4</td><td>g xgboost, 500 rounds</td></tr>
+<tr><td class="num">30,000</td><td class="num">4</td><td class="num">66.7</td><td class="num">44.0</td><td class="num">17.6</td><td class="num">10.8</td><td>g ranger, 100 trees</td></tr>
+<tr><td class="num">30,000</td><td class="num">7</td><td class="num">111.4</td><td class="num">73.8</td><td class="num">25.2</td><td class="num">13.6</td><td>g xgboost, 500 rounds</td></tr>
+<tr><td class="num">100,000</td><td class="num">4</td><td class="num">194.8</td><td class="num">130.7</td><td class="num">61.0</td><td class="num">38.6</td><td>g ranger, 100 trees</td></tr>
+<tr><td class="num">100,000</td><td class="num">7</td><td class="num">318.4</td><td class="num">217.1</td><td class="num">117.9</td><td class="num">86.6</td><td>g multinomial <code>cv.glmnet</code></td></tr>
+</tbody></table></div>
+<p class="small muted">Development measurements (<code>docs/PERFORMANCE.md</code> section 5): the same pipeline on resampled rows, 26 workers, default backend, after a warm-up run in the
+same interpreter. <code>parity</code>'s longest job is always the full-data multi-class g xgboost <code>exact</code> fit. Time grows linearly in n:
+2.0-3.2&nbsp;s per 1,000 rows (<code>parity</code>, K&nbsp;=&nbsp;4 to 7) and 0.6-1.2&nbsp;s (<code>fast</code>).</p>
+
+<!-- ======================================================================= -->
+<h2 id="memory">9. Why memory stays low</h2>
+<p>The per-second samples of the benchmark runs show how each tool's memory develops over a run, not only its peak.</p>
+
+<figure class="card" id="fig6">
+  <div class="fig-title">Resident memory over the run, all processes of each tool</div>
+  <div class="fig-sub">Working set summed over processes, sampled every second (first run of each configuration); R's phases from its own timers, aligned to within about a second</div>
+  <div class="legend" aria-hidden="true">
+    <span class="item"><span class="sw line bg-r"></span>R tlverse</span>
+    <span class="item"><span class="sw line bg-parity"></span>pytlverse <code>parity</code></span>
+    <span class="item"><span class="sw line bg-fast"></span>pytlverse <code>fast</code></span>
+  </div>
+  <div class="chart scroll-x" id="fig6a"></div>
+  <div class="chart scroll-x" id="fig6b" style="margin-top:18px"></div>
+  <figcaption>Hover for the values at any moment. The drop at the end of each line is the tool shutting down its workers. Source: per-second samples of the
+  benchmark's sampler (<code>scratch/G_bench/logs/*.samples.csv</code>).</figcaption>
+  <div id="fig6-table"></div>
+</figure>
+
+<ul>
+  <li><strong>R grows with the work, not with its process count.</strong> Three seconds in, all 28 processes are running and hold 2.3&nbsp;GB, about 80&nbsp;MB each.
+  Memory then climbs while the jobs run: 13.7&nbsp;GB by the end of the Q and g phase, 15.5&nbsp;GB by the end of <code>make_params</code>, 21.7&nbsp;GB at
+  n&nbsp;=&nbsp;30,000. Every job deserialises its own copy of the learner and the whole task in a worker, every fit is serialised back to the master, and 26
+  independent R heaps hold their copies at the same time.</li>
+  <li><strong><code>parity</code> holds one copy.</strong> One process, 26 threads, one column store, one set of fits. The peak is 0.94&nbsp;GB resident at
+  n&nbsp;=&nbsp;10,000 (median of three runs) and 1.54&nbsp;GB at 30,000. Its private bytes are higher (2.6-3.2&nbsp;GB) because they count all
+  the memory the process has committed, whether or not it is resident.</li>
+  <li><strong><code>fast</code> pays a fixed price per worker.</strong> Each process worker loads its own Python compute stack (numpy, pandas, xgboost, the
+  compiled kernels): about 0.4&nbsp;GB idle, so about 10&nbsp;GB for 26 workers. Data travel once per object through shared memory, so the total barely grows
+  with n (9.95&nbsp;&rarr;&nbsp;11.09&nbsp;GB).</li>
+</ul>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Memory model</th><th>R tlverse</th><th>pytlverse <code>parity</code></th><th>pytlverse <code>fast</code></th></tr></thead>
+<tbody>
+<tr><td>Processes</td><td>28: launcher, master, 26 workers</td><td>1</td><td>28: main, 26 workers, resource tracker</td></tr>
+<tr><td>Copies of the data</td><td>the master's, plus a deserialised copy per running job</td><td>one, shared by 26 threads</td><td>the parent's, plus at most one cached copy per worker</td></tr>
+<tr><td>Sent per job</td><td>the learner and the whole task out, the fitted model back</td><td>nothing (references)</td><td>references to objects already shipped</td></tr>
+<tr><td>Footprint at start-up</td><td>2.3 GB: 28 R sessions</td><td>0.1 GB: one interpreter</td><td>about 0.4 GB per idle worker, about 10 GB in all</td></tr>
+<tr><td>Resident peak, n = 10,000 &rarr; 30,000</td><td>15.64 &rarr; 21.66 GB</td><td>0.94 &rarr; 1.54 GB</td><td>9.95 &rarr; 11.09 GB</td></tr>
+<tr><td>Caches</td><td>none: predictions and rules are recomputed</td><td>predictions per fitted learner (8 entries) and per likelihood factor; memoized rules and blips; all freed with their objects</td><td>the same in the parent; per worker at most 512 MB of shipped objects; a 2 GB shared-memory registry</td></tr>
+</tbody></table></div>
+<p>Repeated runs in one session do not accumulate memory: workers drop shipped objects once the parent releases them (six
+consecutive <code>fast</code> runs at 8 workers: 345-359&nbsp;MB resident per worker after each run), and
+<code>pytlverse.parallel.shutdown_engine()</code> releases the whole pool. In the development scaling runs the <code>parity</code> process peaked at 4.3&nbsp;GB (K&nbsp;=&nbsp;4) and 7.2&nbsp;GB
+(K&nbsp;=&nbsp;7) at n&nbsp;=&nbsp;100,000. On a machine with 16-32&nbsp;GB, use <code>parity</code>, or <code>fast</code> with fewer workers.</p>
+
+<!-- ======================================================================= -->
+<h2 id="correctness">10. Speed without changing the estimator</h2>
+<p>None of the levers changes what is estimated. In the <code>parity</code> profile, given the same inputs, the whole pipeline matches R to round-off. The
+end-to-end test fits the single-stage pipeline on 2,000 rows with R's folds, a deterministic learner library and R's inner <code>cv.glmnet</code> fold ids, and
+compares every layer with R:</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Quantity (n&nbsp;=&nbsp;2,000)</th><th class="num">largest absolute difference from R</th></tr></thead>
+<tbody>
+<tr><td>Q: cross-validated base-learner predictions, metalearner coefficients, <code>QAW</code>, <code>cf_df</code></td><td class="num">1.4e-14</td></tr>
+<tr><td>g: cross-validated class probabilities (xgboost's float32 multi-class output sets this floor)</td><td class="num">1.2e-7</td></tr>
+<tr><td>blips (<code>blip_df</code>)</td><td class="num">8.6e-10</td></tr>
+<tr><td>unconstrained and feasible rules, constraint masks</td><td class="num">identical</td></tr>
+<tr><td>CV-TMLE of the learned rule (estimate, SE)</td><td class="num">5e-12</td></tr>
+<tr><td><code>Optimizer</code> value estimate psi / SE</td><td class="num">5.3e-12 / 5.2e-13</td></tr>
+</tbody></table></div>
+<p>On the full application, ranger and the inner <code>cv.glmnet</code> folds draw from other random streams than R, so the two tools agree statistically. The
+difference is smaller than R's own seed-to-seed variation:</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Run, n&nbsp;=&nbsp;10,000</th><th class="num">unconstrained rule: psi (SE)</th><th class="num">feasible rule: psi (SE)</th></tr></thead>
+<tbody>
+<tr><td>R, learner seed 16</td><td class="num">2.340669 (0.011487)</td><td class="num">2.319454 (0.010849)</td></tr>
+<tr><td>R, learner seed 116</td><td class="num">2.337848 (0.011496)</td><td class="num">2.317513 (0.010867)</td></tr>
+<tr><td>pytlverse <code>parity</code>, seed 0 (default)</td><td class="num">2.340352 (0.011523)</td><td class="num">2.319608 (0.010859)</td></tr>
+<tr><td>pytlverse <code>fast</code>, seed 0</td><td class="num">2.336066 (0.011653)</td><td class="num">2.319390 (0.011070)</td></tr>
+</tbody></table></div>
+<div class="table-wrap"><table>
+<thead><tr><th>Pair: A vs B</th><th class="num">(psi<sub>B</sub> &minus; psi<sub>A</sub>) / SE<sub>A</sub>: unconstrained / feasible</th><th class="num">students with the same recommended level: unconstrained / feasible</th></tr></thead>
+<tbody>
+<tr><td>R seed 16 vs R seed 116 (R's own variability)</td><td class="num">&minus;0.246 / &minus;0.179</td><td class="num">97.9 % / 98.7 %</td></tr>
+<tr><td><strong>R seed 16 vs pytlverse <code>parity</code> seed 0</strong></td><td class="num"><strong>&minus;0.028 / +0.014</strong></td><td class="num"><strong>98.3 % / 98.9 %</strong></td></tr>
+<tr><td>pytlverse seed 0 vs seed 1 (pytlverse's own variability)</td><td class="num">&minus;0.138 / &minus;0.096</td><td class="num">98.4 % / 98.9 %</td></tr>
+<tr><td>pytlverse <code>parity</code> vs <code>fast</code> (seed 0)</td><td class="num">&minus;0.372 / &minus;0.020</td><td class="num">93.3 % / 95.9 %</td></tr>
+</tbody></table></div>
+<p class="small muted">Over five pytlverse seeds the estimates have a standard deviation of 0.13 SE (unconstrained) and 0.10 SE (feasible).
+Every rule disagreement is between adjacent levels, for students whose two best blips are nearly tied. <code>fast</code> changes Q as well
+(xgboost <code>hist</code>), so it agrees with R and with <code>parity</code> statistically only. Source: <code>pytlverse_github/docs/validation.md</code> section 4.</p>
+
+<h3>Deterministic parallelism</h3>
+<p>Within a profile, results are bit-identical for any number of workers, either backend, any job completion order and any repeat. Every random draw
+inside a job is seeded from the root seed, the job's key and the task's content (<code>pytlverse.parallel.job_seed</code>), never from a shared stream,
+and BLAS runs one thread per job. Every output of the single-stage application was fingerprinted over threads and processes at 8, 16 and 26 workers:
+one fingerprint per profile.</p>
+
+<h3>Tried and rejected</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Idea</th><th>Why it was dropped</th></tr></thead>
+<tbody>
+<tr><td>Give the critical-path xgboost fit extra threads once the pool drains</td><td>xgboost <code>exact</code> models depend on <code>nthread</code> (partial sums are added in a thread-count-dependent order), so results would depend on timing. The engine never changes a learner's thread count.</td></tr>
+<tr><td>GPU xgboost inside the pipelines</td><td>Concurrent CUDA fits contend on one device: the pipeline was 4-37&times; slower than on 26 CPU workers up to n&nbsp;=&nbsp;100,000. A GPU pays off only for one large fit (n&nbsp;=&nbsp;1,000,000: 10.2&nbsp;s vs 64.9&nbsp;s).</td></tr>
+<tr><td><code>fast</code> profile on threads</td><td>The heap lock of section 7.4: erratic times that grow with every further run in the same process.</td></tr>
+<tr><td>Shrinking the process pool to each batch's size</td><td>Short batches shrank and long ones regrew the pool: 29-32&nbsp;s instead of 8&nbsp;s for the <code>fast</code> pipeline.</td></tr>
+</tbody></table></div>
+
+<!-- ======================================================================= -->
+<h2 id="limits">11. Limits and next steps</h2>
+<ul>
+  <li><strong><code>parity</code> at large n</strong> is bound by one single-threaded job, the full-data multi-class xgboost <code>exact</code> fit (63-68&nbsp;% of the
+  pipeline time in every configuration of section 8). It cannot be split or given more threads without changing the results; R has the same critical path.</li>
+  <li><strong><code>fast</code> at large n</strong> is bound by ranger's 100 trees or <code>cv.glmnet</code>'s 10 inner folds, each of which runs as one job. Splitting the
+  inner folds into separate jobs is result-preserving and is the largest remaining speed-up; splitting ranger's trees requires reproducible per-tree random streams.</li>
+  <li><strong>First use</strong> compiles the numba kernels once (about 25&nbsp;s). On a network or synchronised drive, set <code>NUMBA_CACHE_DIR</code> to a fast local directory.</li>
+  <li><strong><code>fast</code> needs memory per worker</strong> (about 0.4&nbsp;GB each); on small machines use fewer workers or the <code>parity</code> profile.</li>
+  <li><strong>Platforms.</strong> All timings are from Windows 11. The heap contention of section 7.4 was measured on the Windows process heap. The authors obtained
+  bit-identical results on macOS; this report has no macOS timings.</li>
+</ul>
+
+<!-- ======================================================================= -->
+<h2 id="sources">12. Sources and reproduction</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Evidence</th><th>File (project folder)</th></tr></thead>
+<tbody>
+<tr><td>Headline benchmark: wall time, peak memory, phase timings, estimates</td><td><code>pytlverse_github/benchmarks/results/results.md</code>, <code>single_stage_benchmark.csv</code>, <code>single_stage_phase_timings.csv</code></td></tr>
+<tr><td>Per-second memory samples of those runs</td><td><code>scratch/G_bench/logs/*.samples.csv</code></td></tr>
+<tr><td>Instrumented R runs: master CPU per phase, job times, single-thread fits, serial calls</td><td><code>r_baseline/outputs/demo01/timings.csv</code>, <code>timings_run1.csv</code></td></tr>
+<tr><td>R's execution model (sl3, delayed, future)</td><td><code>docs/spec/02_sl3_ensemble.md</code>, sections 0.4, 4 and 16</td></tr>
+<tr><td>Engine, backends, heap probe, shipping, scaling, GPU</td><td><code>docs/PERFORMANCE.md</code>, <code>docs/BENCHMARKS.md</code>, <code>pytlverse_github/docs/performance.md</code></td></tr>
+<tr><td>Agreement with R</td><td><code>pytlverse_github/docs/validation.md</code></td></tr>
+<tr><td>Design decisions</td><td><code>docs/ARCHITECTURE.md</code></td></tr>
+</tbody></table></div>
+<p>To reproduce the headline benchmark from the repository root in Windows PowerShell:</p>
+<pre><code>$R = "C:\Program Files\R\R-4.4.1\bin\Rscript.exe"
+.\benchmarks\measure_peak_memory.ps1 -Exe $R -Arguments "benchmarks/R/benchmark_single_stage.R --workers=26" -ProcessNames R,Rscript,Rterm -Label r_n10000
+.\benchmarks\measure_peak_memory.ps1 -Exe python -Arguments "benchmarks/benchmark_single_stage.py --profile parity --n-jobs 26" -ProcessNames python -Label py_parity_n10000
+.\benchmarks\measure_peak_memory.ps1 -Exe python -Arguments "benchmarks/benchmark_single_stage.py --profile fast --n-jobs 26" -ProcessNames python -Label py_fast_n10000</code></pre>
+
+<footer>
+  pytlverse 0.1.0 (GPL-3.0) is a Python port of the R packages sl3, tmle3 and tmle3mopttx. The application is that of
+  Pan et al. (2026), arXiv:2610.10843.
+  Every number in this report was measured on the machine described in section 1; other machines will give other absolute times.
+</footer>
+</main>
+
+<div id="tip" role="tooltip" hidden></div>
+<noscript><p style="text-align:center">The charts need JavaScript; the tables carry the same numbers.</p></noscript>
+
+<script>
+(function () {
+'use strict';
+
+/* ======================= data ======================= */
+const TOOLS = { r: 'R tlverse', parity: 'pytlverse parity', fast: 'pytlverse fast' };
+const ORDER = ['r', 'parity', 'fast'];
+
+// Headline benchmark, 2026-10-12 (benchmarks/results/results.md)
+const BENCH = [
+  { n: 10000, tool: 'r',      wall: 213.8, runs: '217.0, 210.5',     pipe: 210.03, ws: 15.64, priv: 16.22 },
+  { n: 10000, tool: 'parity', wall: 21.6,  runs: '21.0, 21.6, 22.4', pipe: 18.65,  ws: 0.94,  priv: 2.59 },
+  { n: 10000, tool: 'fast',   wall: 18.2,  runs: '18.2, 18.4, 18.2', pipe: 14.56,  ws: 9.95,  priv: 16.00 },
+  { n: 30000, tool: 'r',      wall: 495.0, runs: '495.0',            pipe: 491.08, ws: 21.66, priv: 22.26 },
+  { n: 30000, tool: 'parity', wall: 44.7,  runs: '44.7',             pipe: 41.77,  ws: 1.54,  priv: 3.24 },
+  { n: 30000, tool: 'fast',   wall: 26.7,  runs: '26.7',             pipe: 22.98,  ws: 11.09, priv: 17.24 },
+];
+
+// Phase medians, seconds (single_stage_phase_timings.csv)
+const PHASES = [
+  { name: 'Initial likelihood', sub: 'Q and g super learners',
+    n10: { r: 79.18, parity: 11.71, fast: 11.48 }, n30: { r: 150.48, parity: 27.07, fast: 17.67 } },
+  { name: 'make_params', sub: 'blip super learner and rule',
+    n10: { r: 103.17, parity: 5.98, fast: 2.12 }, n30: { r: 261.27, parity: 13.12, fast: 3.67 } },
+  { name: 'fit_tmle3', sub: 'CV-TMLE of the rule',
+    n10: { r: 20.28, parity: 0.26, fast: 0.31 }, n30: { r: 63.97, parity: 0.46, fast: 0.50 } },
+  { name: 'extract_tmle_components', sub: 'blips, propensities, Q',
+    n10: { r: 7.00, parity: 0.008, fast: 0.008 }, n30: { r: 14.58, parity: 0.019, fast: 0.019 } },
+  { name: 'Whole pipeline', sub: 'data to estimates',
+    n10: { r: 210.03, parity: 18.65, fast: 14.56 }, n30: { r: 491.08, parity: 41.77, fast: 22.98 } },
+];
+
+// Instrumented R runs (r_baseline/outputs/demo01/timings_run1.csv, timings.csv): wall and master CPU, seconds
+const RMASTER = [
+  { name: 'Initial likelihood', sub: 'Q and g fits on 26 workers', runs: [[73.42, 9.14], [119.38, 14.06]] },
+  { name: 'make_params', sub: 'pseudo-outcomes, blip super learner, rule', runs: [[93.65, 71.64], [135.15, 105.20]] },
+  { name: 'fit_tmle3', sub: 'CV-TMLE; rule() recomputed 8 times', runs: [[17.35, 17.58], [28.24, 28.29]] },
+  { name: 'extract_tmle_components', sub: 're-predictions', runs: [[5.33, 5.65], [9.10, 9.14]] },
+  { name: 'Whole pipeline', sub: 'the four phases\u2019 master CPU / total wall', runs: [[193.37, 104.01], [295.72, 156.69]], total: true },
+];
+
+// Job-seconds by learner, one profiled pipeline each (docs/BENCHMARKS.md 3.4)
+const LEARNERS = [
+  { name: 'g: xgboost 50/100/500', sub: 'multi-class, one shared booster per fit', parity: 118, fast: 26 },
+  { name: 'Blip: xgboost 50/100/500', sub: 'one booster per blip column and fit', parity: 103, fast: 19 },
+  { name: 'Q: xgboost 50/100/500', sub: 'one shared booster per fit', parity: 37, fast: 7 },
+  { name: 'g: ranger', sub: '100 trees', parity: 20, fast: 21 },
+  { name: 'g: multinomial glmnet', sub: 'cv.glmnet, 10 inner folds', parity: 15, fast: 16 },
+];
+
+// Q + g batch vs workers (docs/BENCHMARKS.md 1.1); R: benchmark median of the initial-likelihood phase
+const SCALING = { workers: [1, 8, 16, 26], parity: [128.8, 20.2, 12.4, 11.7], fast: [42.9, 7.5, 5.1, 4.0], r26: 79.18 };
+
+// Per-second memory samples [t, working set GB, private GB, processes], injected from scratch/G_bench/logs
+const MEM = {"10000":{"r":[[1.0,0.162,0.18,2],[2.0,0.339,0.388,3],[3.1,2.264,2.901,28],[4.1,2.338,2.974,28],[5.1,2.501,3.135,28],[6.1,2.681,3.315,28],[7.1,2.826,3.458,28],[8.1,3.013,3.643,28],[9.1,3.194,3.824,28],[10.1,3.377,4.005,28],[11.1,3.587,4.217,28],[12.1,3.915,4.545,28],[13.2,4.096,4.724,28],[14.2,4.265,4.888,28],[15.2,4.422,5.046,28],[16.2,4.602,5.224,28],[17.2,4.817,5.438,28],[18.2,5.038,5.659,28],[19.2,5.338,5.96,28],[20.2,5.526,6.143,28],[21.3,5.706,6.323,28],[22.3,5.878,6.493,28],[23.3,6.075,6.689,28],[24.3,6.26,6.873,28],[25.3,6.476,7.088,28],[26.3,6.718,7.331,28],[27.3,7.033,7.648,28],[28.3,7.165,7.774,28],[29.3,7.318,7.925,28],[30.3,7.474,8.081,28],[31.4,7.733,8.338,28],[32.4,7.941,8.549,28],[33.4,8.095,8.699,28],[34.4,8.333,8.939,28],[35.4,8.614,9.216,28],[36.4,8.74,9.341,28],[37.4,8.951,9.55,28],[38.5,9.15,9.747,28],[39.5,9.326,9.922,28],[40.5,9.573,10.169,28],[41.5,9.811,10.407,28],[42.5,10.091,10.688,28],[43.5,10.219,10.812,28],[44.5,10.63,11.224,28],[45.5,10.884,11.484,28],[46.6,10.966,11.561,28],[47.6,11.114,11.702,28],[48.6,11.556,12.149,28],[49.6,11.821,12.418,28],[50.6,11.728,12.315,28],[51.6,12.22,12.807,28],[52.7,12.101,12.682,28],[53.7,12.164,12.743,28],[54.7,12.025,12.602,28],[55.7,12.046,12.623,28],[56.7,12.033,12.62,28],[57.7,12.023,12.598,28],[58.8,12.19,12.766,28],[59.8,12.37,12.952,28],[60.8,12.367,12.941,28],[61.8,12.547,13.126,28],[62.8,12.6,13.176,28],[63.8,12.608,13.182,28],[64.8,12.746,13.319,28],[65.8,12.817,13.391,28],[66.8,12.917,13.491,28],[67.8,12.962,13.536,28],[68.8,13.059,13.633,28],[69.9,13.309,13.885,28],[70.9,13.688,14.265,28],[71.9,13.588,14.164,28],[72.9,13.683,14.259,28],[73.9,13.695,14.271,28],[74.9,13.701,14.277,28],[75.9,13.709,14.284,28],[77.0,13.693,14.269,28],[78.0,13.704,14.28,28],[79.0,13.709,14.285,28],[80.0,13.7,14.275,28],[81.0,13.712,14.287,28],[82.0,13.714,14.29,28],[83.0,13.699,14.274,28],[84.1,13.723,14.299,28],[85.1,13.711,14.287,28],[86.1,13.732,14.308,28],[87.1,13.76,14.336,28],[88.1,13.758,14.335,28],[89.1,13.787,14.364,28],[90.1,13.823,14.4,28],[91.1,13.908,14.485,28],[92.2,13.883,14.459,28],[93.2,13.903,14.479,28],[94.2,13.905,14.481,28],[95.2,13.906,14.482,28],[96.2,13.959,14.535,28],[97.2,13.891,14.467,28],[98.2,13.898,14.474,28],[99.2,13.871,14.447,28],[100.3,13.902,14.478,28],[101.3,13.946,14.522,28],[102.3,13.905,14.48,28],[103.3,13.913,14.489,28],[104.3,13.831,14.407,28],[105.3,13.91,14.486,28],[106.3,13.985,14.562,28],[107.3,13.928,14.504,28],[108.4,13.934,14.509,28],[109.4,13.915,14.491,28],[110.4,13.884,14.46,28],[111.4,14.009,14.585,28],[112.4,13.958,14.534,28],[113.4,13.912,14.488,28],[114.4,13.934,14.51,28],[115.4,13.93,14.507,28],[116.5,13.98,14.556,28],[117.5,13.876,14.451,28],[118.5,13.872,14.448,28],[119.5,13.877,14.453,28],[120.5,13.878,14.457,28],[121.5,13.923,14.5,28],[122.5,13.852,14.428,28],[123.5,13.921,14.497,28],[124.6,13.922,14.498,28],[125.6,13.918,14.495,28],[126.6,13.906,14.483,28],[127.6,13.911,14.487,28],[128.6,13.93,14.506,28],[129.6,13.89,14.466,28],[130.6,13.877,14.453,28],[131.6,13.943,14.519,28],[132.7,13.863,14.439,28],[133.7,13.893,14.469,28],[134.7,13.912,14.494,28],[135.7,13.852,14.428,28],[136.7,13.973,14.549,28],[137.7,13.981,14.555,28],[138.7,13.948,14.522,28],[139.7,13.934,14.508,28],[140.8,13.939,14.512,28],[141.8,13.993,14.569,28],[142.8,13.791,14.366,28],[143.8,13.942,14.519,28],[144.8,13.812,14.386,28],[145.8,13.936,14.513,28],[146.8,14.034,14.61,28],[147.8,14.032,14.607,28],[148.8,14.048,14.622,28],[149.9,14.145,14.721,28],[150.9,14.023,14.597,28],[151.9,14.038,14.615,28],[152.9,14.108,14.684,28],[153.9,14.126,14.7,28],[154.9,14.165,14.739,28],[155.9,14.257,14.832,28],[156.9,14.258,14.835,28],[158.0,14.259,14.833,28],[159.0,14.254,14.83,28],[160.0,14.375,14.95,28],[161.0,14.706,15.281,28],[162.0,14.654,15.229,28],[163.0,14.72,15.296,28],[164.0,14.745,15.321,28],[165.0,14.738,15.314,28],[166.1,14.756,15.332,28],[167.1,14.817,15.393,28],[168.1,14.832,15.408,28],[169.1,14.863,15.439,28],[170.1,14.868,15.443,28],[171.1,14.781,15.357,28],[172.1,14.835,15.411,28],[173.1,14.904,15.486,28],[174.2,14.873,15.455,28],[175.2,14.302,14.884,28],[176.2,14.18,14.762,28],[177.2,14.322,14.904,28],[178.2,14.405,14.986,28],[179.2,14.453,15.035,28],[180.2,14.566,15.148,28],[181.3,15.12,15.702,28],[182.3,15.141,15.723,28],[183.3,15.18,15.762,28],[184.3,15.183,15.765,28],[185.3,15.184,15.767,28],[186.3,15.351,15.936,28],[187.3,15.337,15.92,28],[188.3,15.346,15.93,28],[189.4,15.37,15.954,28],[190.4,15.402,15.986,28],[191.4,15.484,16.067,28],[192.4,15.526,16.11,28],[193.4,15.51,16.094,28],[194.4,15.476,16.059,28],[195.4,15.481,16.064,28],[196.4,15.46,16.045,28],[197.5,15.467,16.051,28],[198.5,15.38,15.964,28],[199.5,15.403,15.986,28],[200.5,15.366,15.949,28],[201.5,15.368,15.951,28],[202.5,15.38,15.963,28],[203.5,15.387,15.97,28],[204.5,15.418,16.001,28],[205.6,15.463,16.049,28],[206.6,15.502,16.085,28],[207.6,15.511,16.097,28],[208.6,15.481,16.064,28],[209.6,15.493,16.077,28],[210.6,15.503,16.088,28],[211.6,15.531,16.114,28],[212.6,15.528,16.111,28],[213.6,15.459,16.04,28],[214.7,15.382,15.964,28],[215.7,15.425,16.007,28],[216.7,2.467,2.493,2]],"parity":[[1.0,0.107,0.798,1],[2.0,0.136,1.542,1],[3.0,0.208,1.595,1],[4.1,0.428,1.962,1],[5.1,0.48,2.016,1],[6.1,0.525,2.059,1],[7.1,0.659,2.194,1],[8.1,0.695,2.261,1],[9.1,0.667,2.329,1],[10.1,0.675,2.337,1],[11.2,0.683,2.345,1],[12.2,0.69,2.353,1],[13.2,0.764,2.425,1],[14.2,0.743,2.406,1],[15.2,0.804,2.468,1],[16.2,0.821,2.481,1],[17.2,0.842,2.502,1],[18.3,0.921,2.581,1],[19.3,0.927,2.587,1],[20.3,0.961,2.622,1]],"fast":[[1.0,0.107,0.798,1],[2.0,0.135,1.54,1],[3.1,0.482,1.75,24],[4.1,2.163,3.679,28],[5.1,3.145,4.445,28],[6.1,3.747,4.899,28],[7.1,3.798,4.941,28],[8.1,3.836,4.98,28],[9.1,4.864,5.917,28],[10.2,6.948,9.202,28],[11.2,7.082,9.339,28],[12.2,8.267,11.859,28],[13.2,8.466,12.461,28],[14.2,8.459,12.919,28],[15.3,9.786,15.499,28],[16.3,9.931,15.973,28],[17.3,9.464,15.666,28]]},"30000":{"r":[[1.0,0.173,0.191,2],[2.1,0.335,0.384,3],[3.1,2.244,2.881,28],[4.1,2.301,2.937,28],[5.1,2.402,3.038,28],[6.1,2.568,3.203,28],[7.1,2.777,3.409,28],[8.1,2.951,3.583,28],[9.1,3.205,3.836,28],[10.1,3.365,3.993,28],[11.2,3.525,4.152,28],[12.2,3.774,4.406,28],[13.2,3.965,4.599,28],[14.2,4.198,4.823,28],[15.2,4.568,5.192,28],[16.2,4.727,5.349,28],[17.3,5.182,5.814,28],[18.3,5.341,5.962,28],[19.3,5.603,6.224,28],[20.3,5.99,6.624,28],[21.3,6.14,6.769,28],[22.3,6.265,6.884,28],[23.3,6.564,7.182,28],[24.3,6.902,7.518,28],[25.3,7.205,7.828,28],[26.3,7.357,7.974,28],[27.4,7.634,8.256,28],[28.4,7.734,8.348,28],[29.4,7.936,8.556,28],[30.4,8.165,8.787,28],[31.4,8.376,9.019,28],[32.4,8.591,9.202,28],[33.5,8.807,9.417,28],[34.5,9.296,9.906,28],[35.5,9.445,10.057,28],[36.5,9.77,10.386,28],[37.5,9.876,10.486,28],[38.5,10.047,10.661,28],[39.6,10.291,10.906,28],[40.6,10.58,11.189,28],[41.6,10.739,11.344,28],[42.6,10.965,11.567,28],[43.6,11.402,12.019,28],[44.6,11.511,12.113,28],[45.6,11.82,12.431,28],[46.6,11.951,12.556,28],[47.7,12.114,12.722,28],[48.7,12.446,13.056,28],[49.7,12.687,13.288,28],[50.7,13.161,13.765,28],[51.7,13.368,13.982,28],[52.7,13.77,14.396,28],[53.7,13.913,14.549,28],[54.8,14.077,14.704,28],[55.8,14.111,14.719,28],[56.8,14.178,14.812,28],[57.8,14.487,15.092,28],[58.8,14.497,15.102,28],[59.8,14.911,15.511,28],[60.9,15.421,16.037,28],[61.9,15.935,16.59,28],[62.9,16.247,16.857,28],[63.9,16.579,17.206,28],[64.9,16.705,17.301,28],[65.9,16.514,17.133,28],[67.0,16.587,17.182,28],[68.0,17.019,17.621,28],[69.0,17.02,17.622,28],[70.0,16.741,17.335,28],[71.0,16.658,17.271,28],[72.0,16.336,16.936,28],[73.0,16.301,16.894,28],[74.1,16.386,16.986,28],[75.1,15.945,16.538,28],[76.1,15.976,16.568,28],[77.1,16.393,16.995,28],[78.1,16.107,16.7,28],[79.1,16.29,16.882,28],[80.2,16.09,16.681,28],[81.2,16.117,16.709,28],[82.2,16.162,16.76,28],[83.2,16.196,16.788,28],[84.2,16.239,16.831,28],[85.2,16.242,16.833,28],[86.2,16.27,16.861,28],[87.2,16.403,16.996,28],[88.3,16.479,17.072,28],[89.3,16.522,17.113,28],[90.3,16.835,17.428,28],[91.3,16.797,17.389,28],[92.3,16.847,17.438,28],[93.3,16.945,17.536,28],[94.3,16.894,17.485,28],[95.3,16.91,17.5,28],[96.3,16.88,17.471,28],[97.3,17.003,17.594,28],[98.3,17.132,17.723,28],[99.4,17.305,17.897,28],[100.4,17.449,18.044,28],[101.4,17.538,18.133,28],[102.4,17.633,18.225,28],[103.4,18.136,18.73,28],[104.4,18.137,18.731,28],[105.4,18.177,18.771,28],[106.4,18.195,18.789,28],[107.4,18.175,18.769,28],[108.4,18.167,18.761,28],[109.4,18.187,18.78,28],[110.5,18.21,18.804,28],[111.5,18.194,18.787,28],[112.5,18.214,18.808,28],[113.5,18.225,18.819,28],[114.5,18.199,18.793,28],[115.5,18.224,18.818,28],[116.5,18.238,18.832,28],[117.5,18.278,18.872,28],[118.5,18.3,18.894,28],[119.5,18.202,18.796,28],[120.6,18.214,18.808,28],[121.6,18.235,18.829,28],[122.6,18.243,18.836,28],[123.6,18.271,18.865,28],[124.6,18.266,18.859,28],[125.6,18.311,18.904,28],[126.6,18.155,18.748,28],[127.6,18.205,18.799,28],[128.7,18.211,18.805,28],[129.7,18.23,18.823,28],[130.7,18.234,18.827,28],[131.7,18.238,18.831,28],[132.7,18.261,18.854,28],[133.7,18.294,18.888,28],[134.7,18.218,18.811,28],[135.7,18.236,18.829,28],[136.7,18.243,18.835,28],[137.8,18.259,18.851,28],[138.8,18.26,18.851,28],[139.8,18.258,18.849,28],[140.8,18.266,18.857,28],[141.8,18.268,18.859,28],[142.8,18.286,18.878,28],[143.8,18.29,18.881,28],[144.8,18.228,18.819,28],[145.8,18.239,18.83,28],[146.9,18.271,18.863,28],[147.9,18.265,18.856,28],[148.9,18.298,18.889,28],[149.9,18.3,18.891,28],[150.9,18.235,18.826,28],[151.9,18.235,18.826,28],[152.9,18.253,18.845,28],[153.9,18.283,18.875,28],[155.0,18.37,18.963,28],[156.0,18.754,19.349,28],[157.0,18.963,19.558,28],[158.0,18.514,19.106,28],[159.0,18.682,19.277,28],[160.0,18.832,19.427,28],[161.0,18.813,19.406,28],[162.1,18.841,19.434,28],[163.1,18.987,19.582,28],[164.1,18.87,19.463,28],[165.1,18.852,19.446,28],[166.1,18.976,19.569,28],[167.1,18.839,19.432,28],[168.1,18.854,19.447,28],[169.1,18.915,19.508,28],[170.1,19.283,19.88,28],[171.2,19.337,19.933,28],[172.2,18.98,19.573,28],[173.2,18.759,19.353,28],[174.2,18.892,19.485,28],[175.2,18.798,19.391,28],[176.2,18.858,19.452,28],[177.2,18.964,19.558,28],[178.2,18.883,19.477,28],[179.3,18.905,19.5,28],[180.3,19.036,19.629,28],[181.3,18.885,19.479,28],[182.3,18.728,19.321,28],[183.3,18.925,19.52,28],[184.3,19.204,19.8,28],[185.3,18.915,19.51,28],[186.3,18.889,19.482,28],[187.3,18.869,19.463,28],[188.3,18.996,19.59,28],[189.3,18.873,19.467,28],[190.3,18.873,19.468,28],[191.4,18.97,19.564,28],[192.4,18.851,19.444,28],[193.4,18.881,19.475,28],[194.4,18.999,19.594,28],[195.4,18.846,19.44,28],[196.4,18.733,19.326,28],[197.4,18.964,19.558,28],[198.4,19.218,19.812,28],[199.4,18.942,19.537,28],[200.4,18.901,19.494,28],[201.5,18.88,19.475,28],[202.5,19.008,19.602,28],[203.5,18.888,19.481,28],[204.5,18.779,19.372,28],[205.5,18.911,19.505,28],[206.5,18.803,19.397,28],[207.5,18.849,19.444,28],[208.5,18.89,19.483,28],[209.5,18.967,19.56,28],[210.5,18.866,19.459,28],[211.6,19.031,19.625,28],[212.6,19.311,19.905,28],[213.6,19.003,19.597,28],[214.6,18.895,19.488,28],[215.6,18.935,19.529,28],[216.6,19.04,19.634,28],[217.6,18.9,19.493,28],[218.6,18.812,19.406,28],[219.6,18.89,19.483,28],[220.6,18.877,19.471,28],[221.7,18.862,19.456,28],[222.7,18.97,19.565,28],[223.7,18.953,19.546,28],[224.7,18.852,19.446,28],[225.7,19.046,19.641,28],[226.7,19.035,19.63,28],[227.7,19.136,19.729,28],[228.7,18.863,19.456,28],[229.7,18.922,19.517,28],[230.8,18.988,19.581,28],[231.8,18.949,19.542,28],[232.8,18.886,19.479,28],[233.8,18.966,19.559,28],[234.8,18.901,19.495,28],[235.8,18.916,19.509,28],[236.8,18.896,19.489,28],[237.9,18.945,19.538,28],[238.9,18.854,19.447,28],[239.9,19.111,19.706,28],[240.9,18.897,19.49,28],[241.9,19.027,19.622,28],[242.9,18.921,19.514,28],[243.9,18.864,19.457,28],[244.9,18.921,19.514,28],[245.9,18.991,19.588,28],[246.9,18.846,19.439,28],[247.9,18.895,19.489,28],[249.0,18.882,19.475,28],[250.0,18.868,19.461,28],[251.0,18.921,19.515,28],[252.0,19.051,19.645,28],[253.0,18.893,19.486,28],[254.0,18.99,19.584,28],[255.0,19.237,19.832,28],[256.0,19.027,19.621,28],[257.0,18.862,19.455,28],[258.0,18.866,19.46,28],[259.0,18.888,19.483,28],[260.1,19.0,19.594,28],[261.1,18.859,19.452,28],[262.1,18.666,19.261,28],[263.1,18.69,19.283,28],[264.1,18.767,19.36,28],[265.1,18.825,19.419,28],[266.1,18.943,19.54,28],[267.1,18.865,19.459,28],[268.1,19.022,19.616,28],[269.1,19.274,19.87,28],[270.1,19.018,19.612,28],[271.2,18.933,19.526,28],[272.2,18.89,19.485,28],[273.2,18.963,19.557,28],[274.2,18.916,19.509,28],[275.2,18.793,19.386,28],[276.2,18.859,19.452,28],[277.2,19.003,19.597,28],[278.2,18.904,19.497,28],[279.3,18.93,19.525,28],[280.3,19.03,19.624,28],[281.3,18.773,19.367,28],[282.3,18.879,19.473,28],[283.3,19.206,19.801,28],[284.3,18.892,19.486,28],[285.3,18.957,19.55,28],[286.4,18.92,19.514,28],[287.4,19.03,19.624,28],[288.4,19.112,19.706,28],[289.4,18.863,19.456,28],[290.4,18.962,19.556,28],[291.4,18.903,19.496,28],[292.4,18.882,19.476,28],[293.4,18.932,19.527,28],[294.5,19.046,19.64,28],[295.5,18.922,19.515,28],[296.5,18.969,19.563,28],[297.5,19.204,19.8,28],[298.5,19.334,19.929,28],[299.5,19.093,19.687,28],[300.5,18.968,19.562,28],[301.5,19.082,19.676,28],[302.5,18.983,19.574,28],[303.6,18.962,19.553,28],[304.6,19.086,19.677,28],[305.6,18.985,19.593,28],[306.6,18.951,19.543,28],[307.6,18.906,19.499,28],[308.6,18.995,19.587,28],[309.7,18.879,19.47,28],[310.7,19.065,19.657,28],[311.7,19.189,19.782,28],[312.7,18.954,19.547,28],[313.7,19.178,19.769,28],[314.7,19.153,19.743,28],[315.7,19.225,19.815,28],[316.7,19.218,19.808,28],[317.7,19.232,19.822,28],[318.8,19.409,19.999,28],[319.8,19.225,19.814,28],[320.8,19.38,19.97,28],[321.8,19.37,19.96,28],[322.8,19.496,20.086,28],[323.8,19.509,20.099,28],[324.8,19.604,20.194,28],[325.9,19.373,19.962,28],[326.9,19.425,20.014,28],[327.9,19.389,19.979,28],[328.9,19.144,19.733,28],[329.9,19.271,19.86,28],[330.9,19.063,19.652,28],[331.9,19.21,19.8,28],[332.9,19.381,19.971,28],[334.0,19.346,19.935,28],[335.0,19.206,19.794,28],[336.0,19.055,19.644,28],[337.0,18.968,19.555,28],[338.0,18.995,19.584,28],[339.0,18.992,19.579,28],[340.0,19.088,19.675,28],[341.0,19.051,19.639,28],[342.0,19.062,19.649,28],[343.1,19.076,19.663,28],[344.1,19.09,19.677,28],[345.1,19.302,19.89,28],[346.1,19.287,19.875,28],[347.1,19.464,20.052,28],[348.1,19.245,19.832,28],[349.1,19.232,19.819,28],[350.1,19.202,19.807,28],[351.2,19.16,19.747,28],[352.2,19.296,19.884,28],[353.2,19.272,19.859,28],[354.2,19.25,19.837,28],[355.2,19.37,19.958,28],[356.2,19.338,19.926,28],[357.2,19.486,20.074,28],[358.2,19.468,20.055,28],[359.2,19.468,20.056,28],[360.2,19.543,20.131,28],[361.3,19.565,20.153,28],[362.3,19.673,20.261,28],[363.3,19.659,20.246,28],[364.3,19.655,20.242,28],[365.3,19.556,20.144,28],[366.3,19.488,20.075,28],[367.3,19.536,20.124,28],[368.3,19.603,20.193,28],[369.3,19.624,20.213,28],[370.3,19.653,20.242,28],[371.3,19.645,20.232,28],[372.4,19.796,20.386,28],[373.4,19.865,20.453,28],[374.4,19.917,20.505,28],[375.4,19.937,20.531,28],[376.4,19.701,20.295,28],[377.4,19.851,20.445,28],[378.4,19.914,20.508,28],[379.4,20.014,20.608,28],[380.4,20.082,20.676,28],[381.4,20.229,20.823,28],[382.5,20.735,21.33,28],[383.5,20.778,21.374,28],[384.5,21.288,21.885,28],[385.5,21.411,22.009,28],[386.5,21.424,22.021,28],[387.5,21.395,21.992,28],[388.5,21.42,22.017,28],[389.5,21.438,22.035,28],[390.5,21.418,22.015,28],[391.6,21.439,22.036,28],[392.6,21.436,22.033,28],[393.6,21.408,22.005,28],[394.6,21.384,21.981,28],[395.6,21.423,22.02,28],[396.6,21.358,21.954,28],[397.6,21.389,21.985,28],[398.6,21.439,22.036,28],[399.7,21.391,21.987,28],[400.7,21.443,22.04,28],[401.7,21.462,22.058,28],[402.7,21.355,21.951,28],[403.7,21.373,21.969,28],[404.7,21.394,21.99,28],[405.7,21.33,21.927,28],[406.7,21.289,21.886,28],[407.8,21.293,21.889,28],[408.8,21.35,21.946,28],[409.8,21.233,21.829,28],[410.8,21.262,21.858,28],[411.8,21.149,21.745,28],[412.8,21.218,21.814,28],[413.8,21.253,21.85,28],[414.8,21.223,21.819,28],[415.8,21.312,21.909,28],[416.9,21.28,21.877,28],[417.9,21.294,21.89,28],[418.9,21.281,21.877,28],[419.9,21.332,21.93,28],[420.9,21.466,22.064,28],[421.9,21.365,21.961,28],[422.9,21.276,21.873,28],[423.9,21.321,21.917,28],[424.9,21.37,21.969,28],[426.0,21.223,21.82,28],[427.0,21.254,21.85,28],[428.0,21.217,21.813,28],[429.0,21.208,21.805,28],[430.0,21.172,21.769,28],[431.0,21.18,21.776,28],[432.0,21.301,21.897,28],[433.0,21.31,21.906,28],[434.1,21.283,21.882,28],[435.1,21.179,21.775,28],[436.1,21.279,21.875,28],[437.1,21.253,21.85,28],[438.1,21.334,21.931,28],[439.1,21.319,21.916,28],[440.1,21.658,22.255,28],[441.1,21.358,21.954,28],[442.1,21.292,21.888,28],[443.1,21.296,21.893,28],[444.2,21.267,21.863,28],[445.2,21.3,21.897,28],[446.2,21.354,21.95,28],[447.2,21.307,21.903,28],[448.2,21.287,21.884,28],[449.2,21.283,21.879,28],[450.2,21.499,22.096,28],[451.2,21.357,21.954,28],[452.3,21.302,21.898,28],[453.3,21.285,21.881,28],[454.3,21.28,21.877,28],[455.3,21.336,21.934,28],[456.3,21.302,21.898,28],[457.3,21.31,21.906,28],[458.3,21.329,21.926,28],[459.4,21.338,21.936,28],[460.4,21.433,22.03,28],[461.4,21.341,21.938,28],[462.4,21.31,21.907,28],[463.4,21.499,22.1,28],[464.4,21.429,22.026,28],[465.4,21.383,21.979,28],[466.4,21.495,22.093,28],[467.5,21.407,22.003,28],[468.5,21.447,22.046,28],[469.5,21.421,22.019,28],[470.5,21.368,21.965,28],[471.5,21.367,21.963,28],[472.5,21.354,21.95,28],[473.5,21.266,21.862,28],[474.6,21.216,21.812,28],[475.6,21.284,21.88,28],[476.6,21.252,21.848,28],[477.6,21.248,21.844,28],[478.6,21.256,21.852,28],[479.6,21.321,21.921,28],[480.6,21.324,21.92,28],[481.7,21.294,21.89,28],[482.7,21.308,21.905,28],[483.7,21.315,21.912,28],[484.7,21.356,21.952,28],[485.7,21.259,21.855,28],[486.7,21.303,21.899,28],[487.7,21.262,21.858,28],[488.7,21.328,21.926,28],[489.7,21.385,21.981,28],[490.8,21.296,21.892,28],[491.8,21.301,21.898,28],[492.8,21.463,22.059,28],[493.8,21.507,22.104,28],[494.8,3.089,3.115,2]],"parity":[[1.0,0.107,0.798,1],[2.0,0.135,1.54,1],[3.1,0.166,1.569,1],[4.1,0.483,2.017,1],[5.1,0.511,2.045,1],[6.1,0.536,2.07,1],[7.1,0.561,2.095,1],[8.1,0.585,2.118,1],[9.2,0.614,2.154,1],[10.2,0.653,2.194,1],[11.2,0.793,2.327,1],[12.2,0.859,2.393,1],[13.2,0.887,2.421,1],[14.2,0.919,2.454,1],[15.2,0.952,2.487,1],[16.3,1.082,2.721,1],[17.3,1.116,2.798,1],[18.3,0.989,2.681,1],[19.3,0.993,2.685,1],[20.3,1.026,2.728,1],[21.3,0.965,2.659,1],[22.4,0.968,2.663,1],[23.4,0.973,2.668,1],[24.4,0.976,2.672,1],[25.4,0.998,2.703,1],[26.4,1.003,2.709,1],[27.4,1.108,2.816,1],[28.5,1.053,2.763,1],[29.5,1.093,2.805,1],[30.5,1.099,2.793,1],[31.5,1.267,2.967,1],[32.5,1.271,2.971,1],[33.5,1.3,2.998,1],[34.6,1.311,3.009,1],[35.6,1.321,3.018,1],[36.6,1.333,3.029,1],[37.6,1.369,3.061,1],[38.6,1.49,3.182,1],[39.6,1.49,3.182,1],[40.6,1.49,3.182,1],[41.7,1.49,3.182,1],[42.7,1.491,3.183,1],[43.7,1.536,3.236,1]],"fast":[[1.0,0.107,0.797,1],[2.1,0.136,1.541,1],[3.1,0.165,1.567,1],[4.1,1.446,3.156,28],[5.1,3.08,4.39,28],[6.1,3.615,4.81,28],[7.1,3.803,4.946,28],[8.2,3.83,4.973,28],[9.2,4.441,5.488,28],[10.2,6.634,9.078,28],[11.2,7.165,9.412,28],[12.2,7.242,9.489,28],[13.2,7.315,9.563,28],[14.3,7.386,9.633,28],[15.3,7.544,9.934,28],[16.3,7.713,10.109,28],[17.3,8.48,11.769,28],[18.3,8.867,12.585,28],[19.4,8.663,12.568,28],[20.4,8.553,12.587,28],[21.4,9.81,14.444,28],[22.4,10.625,16.234,28],[23.4,10.825,16.457,28],[24.4,10.938,17.031,28],[25.5,11.086,17.238,28],[26.5,1.29,3.599,2]]}};
+
+// R phase boundaries on the sampler's clock (script timers + about 0.5 s start-up)
+const RPHASES = {
+  10000: [{ a: 3.4, b: 84.2, label: 'Q + g super learners' }, { a: 84.2, b: 189.0, label: 'make_params' },
+          { a: 189.0, b: 209.0, label: 'fit_tmle3' }, { a: 209.0, b: 216.3, label: 'extract' }],
+  30000: [{ a: 3.7, b: 154.1, label: 'Q + g super learners' }, { a: 154.1, b: 415.4, label: 'make_params' },
+          { a: 415.4, b: 479.4, label: 'fit_tmle3' }, { a: 479.4, b: 494.0, label: 'extract' }],
+};
+
+/* ======================= helpers ======================= */
+const NS = 'http://www.w3.org/2000/svg';
+function h(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+function s(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  if (attrs) for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function stext(parent, x, y, str, attrs) {
+  const t = s('text', Object.assign({ x: x, y: y }, attrs || {}), parent);
+  t.textContent = str;
+  return t;
+}
+function num(v, d) { return v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }); }
+function times(v) { return (v >= 20 ? num(v, 0) : num(v, 1)) + '\u00d7'; }
+function secs(v) { return v < 0.1 ? num(v, 3) : v < 1 ? num(v, 2) : num(v, 1); }
+
+/* ---------- tooltip ---------- */
+const tip = document.getElementById('tip');
+function renderTip(c) {
+  tip.replaceChildren();
+  if (c.title) tip.appendChild(h('div', 't-title', c.title));
+  for (const ln of c.lines) {
+    const row = h('div', 't-row');
+    if (ln.key) row.appendChild(h('span', 't-key bg-' + ln.key));
+    if (ln.value) row.appendChild(h('span', 't-val', ln.value));
+    if (ln.text) row.appendChild(h('span', 't-txt', (ln.value ? ' ' : '') + ln.text));
+    tip.appendChild(row);
+  }
+}
+function placeTip(x, y) {
+  const w = tip.offsetWidth, ht = tip.offsetHeight;
+  let left = x + 14, top = y - ht - 14;
+  if (left + w > window.innerWidth - 8) left = x - w - 14;
+  if (left < 8) left = 8;
+  if (top < 8) top = y + 18;
+  tip.style.left = left + 'px';
+  tip.style.top = top + 'px';
+}
+function showTip(c, x, y) { renderTip(c); tip.hidden = false; placeTip(x, y); }
+function hideTip() { tip.hidden = true; }
+function bindTip(target, get) {
+  target.addEventListener('pointerenter', function (e) { showTip(get(), e.clientX, e.clientY); });
+  target.addEventListener('pointermove', function (e) { placeTip(e.clientX, e.clientY); });
+  target.addEventListener('pointerleave', hideTip);
+  target.addEventListener('focus', function () {
+    const r = target.getBoundingClientRect();
+    showTip(get(), r.left + r.width / 2, r.top);
+  });
+  target.addEventListener('blur', hideTip);
+}
+
+/* ---------- table views ---------- */
+function makeTable(head, rows, numCols) {
+  const wrap = h('div', 'table-wrap');
+  const t = h('table');
+  const thead = h('thead');
+  const tr = h('tr');
+  head.forEach(function (c, i) { tr.appendChild(h('th', numCols.indexOf(i) >= 0 ? 'num' : null, c)); });
+  thead.appendChild(tr);
+  t.appendChild(thead);
+  const tb = h('tbody');
+  rows.forEach(function (r) {
+    const row = h('tr');
+    r.forEach(function (c, i) { row.appendChild(h('td', numCols.indexOf(i) >= 0 ? 'num' : null, c)); });
+    tb.appendChild(row);
+  });
+  t.appendChild(tb);
+  wrap.appendChild(t);
+  return wrap;
+}
+function tableView(hostId, head, rows, numCols, label) {
+  const d = h('details', 'tv');
+  d.appendChild(h('summary', null, label || 'Show the data as a table'));
+  d.appendChild(makeTable(head, rows, numCols));
+  document.getElementById(hostId).appendChild(d);
+}
+
+/* ---------- responsive SVG ---------- */
+function responsive(host, draw) {
+  let last = -1;
+  function run() {
+    const w = Math.floor(host.clientWidth);
+    if (w === last || w === 0) return;
+    last = w;
+    hideTip();
+    host.replaceChildren();
+    draw(w);
+  }
+  if (window.ResizeObserver) new ResizeObserver(run).observe(host);
+  else window.addEventListener('resize', run);
+  run();
+}
+
+/* ======================= figure 1: bar table ======================= */
+function fig1() {
+  const host = document.getElementById('fig1-chart');
+  const cols = [
+    { key: 'wall', title: 'Wall time, whole command (s)', d: 1, unit: 's', what: 'median wall time' },
+    { key: 'ws', title: 'Peak working set (GB)', d: 2, unit: 'GB', what: 'peak working set' },
+    { key: 'priv', title: 'Peak private bytes (GB)', d: 2, unit: 'GB', what: 'peak private bytes' },
+  ];
+  const grid = h('div', 'bt');
+  grid.style.gridTemplateColumns = 'minmax(150px,175px) repeat(3,minmax(130px,1fr))';
+  grid.appendChild(h('div', 'h', ''));
+  cols.forEach(function (c) { grid.appendChild(h('div', 'h', c.title)); });
+  const max = {};
+  cols.forEach(function (c) { max[c.key] = Math.max.apply(null, BENCH.map(function (r) { return r[c.key]; })); });
+  [10000, 30000].forEach(function (n) {
+    grid.appendChild(h('div', n === 10000 ? 'g first' : 'g', 'n = ' + num(n, 0)));
+    const ref = BENCH.find(function (b) { return b.n === n && b.tool === 'r'; });
+    ORDER.forEach(function (tool) {
+      const r = BENCH.find(function (b) { return b.n === n && b.tool === tool; });
+      const lab = h('div', 'lab');
+      lab.appendChild(h('span', 'sw bg-' + tool));
+      lab.appendChild(document.createTextNode(TOOLS[tool]));
+      grid.appendChild(lab);
+      cols.forEach(function (c) {
+        const cell = h('div', 'cell');
+        const bar = h('div', 'bar bg-' + tool);
+        bar.style.width = 'calc((100% - 50px) * ' + (r[c.key] / max[c.key]).toFixed(4) + ')';
+        bar.tabIndex = 0;
+        bar.setAttribute('role', 'img');
+        const v = num(r[c.key], c.d);
+        bar.setAttribute('aria-label', TOOLS[tool] + ', n = ' + num(n, 0) + ', ' + c.what + ': ' + v + ' ' + c.unit);
+        bindTip(bar, function () {
+          const lines = [{ key: tool, value: v + ' ' + c.unit, text: c.what }];
+          if (c.key === 'wall') lines.push({ text: 'runs: ' + r.runs + ' s' });
+          lines.push({ text: tool === 'r' ? 'reference' : (c.key === 'wall' ? 'speed-up vs R: ' + times(ref.wall / r.wall)
+                                                                              : 'R \u00f7 this: ' + num(ref[c.key] / r[c.key], 1)) });
+          return { title: TOOLS[tool] + ' \u00b7 n = ' + num(n, 0), lines: lines };
+        });
+        cell.appendChild(bar);
+        cell.appendChild(h('span', 'val', v));
+        grid.appendChild(cell);
+      });
+    });
+  });
+  host.appendChild(grid);
+  tableView('fig1-table',
+    ['n', 'tool', 'wall time, s: median (each run)', 'speed-up vs R', 'pipeline only, s', 'peak working set, GB', 'peak private bytes, GB'],
+    BENCH.map(function (r) {
+      const ref = BENCH.find(function (b) { return b.n === r.n && b.tool === 'r'; });
+      return [num(r.n, 0), TOOLS[r.tool], num(r.wall, 1) + ' (' + r.runs + ')', r.tool === 'r' ? '1' : times(ref.wall / r.wall),
+              num(r.pipe, 2), num(r.ws, 2), num(r.priv, 2)];
+    }), [0, 3, 4, 5, 6]);
+}
+
+/* ======================= figure 2: phase dot plot (log axis) ======================= */
+function fig2() {
+  const host = document.getElementById('fig2-chart');
+  responsive(host, function (width) {
+    const W = Math.max(600, width);
+    const labelW = Math.min(230, Math.round(W * 0.27));
+    const spW = 112;
+    const left = labelW + 14, right = W - spW - 18;
+    const rowH = 48, top = 34, axisH = 30;
+    const H = top + PHASES.length * rowH + axisH;
+    const lo = Math.log10(0.005), hi = Math.log10(400);
+    const lx = function (v) { return left + (Math.log10(v) - lo) / (hi - lo) * (right - left); };
+    const svg = s('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'img',
+      'aria-label': 'Dot plot of seconds per phase at n = 10,000 for R tlverse, pytlverse parity and pytlverse fast, on a logarithmic axis' });
+    host.appendChild(svg);
+    stext(svg, W, 13, 'speed-up vs R', { 'text-anchor': 'end' });
+    stext(svg, W, 27, 'parity \u00b7 fast', { 'text-anchor': 'end' });
+    [0.01, 0.1, 1, 10, 100].forEach(function (t) {
+      const x = lx(t);
+      s('line', { x1: x, x2: x, y1: top - 4, y2: top + PHASES.length * rowH, class: 'gridline' }, svg);
+      stext(svg, x, H - 9, (t < 1 ? String(t) : num(t, 0)) + (t === 100 ? ' s' : ''), { 'text-anchor': 'middle', class: 'tick' });
+    });
+    s('line', { x1: left, x2: right, y1: top + PHASES.length * rowH, y2: top + PHASES.length * rowH, class: 'axisline' }, svg);
+    const off = { r: 0, parity: -6, fast: 6 };
+    PHASES.forEach(function (p, i) {
+      const d = p.n10, y0 = top + i * rowH, cy = y0 + rowH / 2;
+      if (i === PHASES.length - 1) s('line', { x1: 0, x2: W, y1: y0, y2: y0, class: 'gridline' }, svg);
+      const hit = s('rect', { x: 0, y: y0 + 1, width: W, height: rowH - 2, rx: 6, class: 'hit', tabindex: 0, role: 'img',
+        'aria-label': p.name + ': R ' + secs(d.r) + ' s, parity ' + secs(d.parity) + ' s, fast ' + secs(d.fast) + ' s' }, svg);
+      stext(svg, 0, cy - 3, p.name, { class: 'rowlab' });
+      stext(svg, 0, cy + 13, p.sub, { class: 'rowsub' });
+      const xs = ORDER.map(function (k) { return lx(d[k]); });
+      s('line', { x1: Math.min.apply(null, xs), x2: Math.max.apply(null, xs), y1: cy, y2: cy, class: 'connector' }, svg);
+      ['r', 'parity', 'fast'].forEach(function (k) {
+        s('circle', { cx: lx(d[k]), cy: cy + off[k], r: 5.5, class: 'dot fill-' + k }, svg);
+      });
+      stext(svg, W, cy + 4, times(d.r / d.parity) + ' \u00b7 ' + times(d.r / d.fast), { 'text-anchor': 'end', class: 'sp' });
+      bindTip(hit, function () {
+        return { title: p.name + ' \u00b7 n = 10,000', lines: [
+          { key: 'r', value: secs(d.r) + ' s', text: TOOLS.r },
+          { key: 'parity', value: secs(d.parity) + ' s', text: TOOLS.parity + ' (' + times(d.r / d.parity) + ' faster)' },
+          { key: 'fast', value: secs(d.fast) + ' s', text: TOOLS.fast + ' (' + times(d.r / d.fast) + ' faster)' },
+        ] };
+      });
+      hit.parentNode.appendChild(hit); // keep the hit layer on top
+    });
+  });
+  const rows = [];
+  PHASES.forEach(function (p) {
+    [['10,000', p.n10], ['30,000', p.n30]].forEach(function (x) {
+      const d = x[1];
+      rows.push([p.name, x[0], secs(d.r), secs(d.parity), secs(d.fast), times(d.r / d.parity), times(d.r / d.fast)]);
+    });
+  });
+  tableView('fig2-table', ['phase', 'n', 'R, s', 'parity, s', 'fast, s', 'speed-up parity', 'speed-up fast'], rows, [1, 2, 3, 4, 5, 6]);
+}
+
+/* ======================= figure 3: meter list ======================= */
+function fig3() {
+  const host = document.getElementById('fig3-chart');
+  const grid = h('div', 'meters');
+  RMASTER.forEach(function (p) {
+    const shares = p.runs.map(function (r) { return Math.min(1, r[1] / r[0]); });
+    const mean = (shares[0] + shares[1]) / 2;
+    const name = h('div', 'name' + (p.total ? ' total' : ''));
+    name.appendChild(document.createTextNode(p.name));
+    name.appendChild(h('span', 'muted', p.sub));
+    const meter = h('div', 'meter');
+    const wrap = h('div', p.total ? 'total' : null);
+    const fill = h('span');
+    fill.style.width = (mean * 100).toFixed(1) + '%';
+    meter.appendChild(fill);
+    meter.tabIndex = 0;
+    meter.setAttribute('role', 'img');
+    meter.setAttribute('aria-label', p.name + ': ' + Math.round(mean * 100) + ' percent');
+    bindTip(meter, function () {
+      return { title: p.name + ' \u00b7 R tlverse', lines: [
+        { key: 'r', value: Math.round(mean * 100) + '%', text: 'of wall time, mean of two runs' },
+        { text: 'run 1: ' + num(p.runs[0][1], 1) + ' s CPU of ' + num(p.runs[0][0], 1) + ' s wall' },
+        { text: 'run 2: ' + num(p.runs[1][1], 1) + ' s CPU of ' + num(p.runs[1][0], 1) + ' s wall' },
+      ] };
+    });
+    wrap.appendChild(meter);
+    const fig = h('div', 'fig' + (p.total ? ' total' : ''), Math.round(mean * 100) + '%');
+    grid.appendChild(name);
+    grid.appendChild(wrap);
+    grid.appendChild(fig);
+  });
+  host.appendChild(grid);
+  tableView('fig3-table', ['phase', 'run', 'wall, s', 'master CPU, s', 'share'],
+    RMASTER.reduce(function (acc, p) {
+      p.runs.forEach(function (r, i) {
+        acc.push([p.name, String(i + 1), num(r[0], 2), num(r[1], 2), Math.round(Math.min(1, r[1] / r[0]) * 100) + '%' + (r[1] > r[0] ? ' (CPU ' + Math.round(r[1] / r[0] * 100) + '%)' : '')]);
+      });
+      return acc;
+    }, []), [1, 2, 3, 4]);
+}
+
+/* ======================= figure 4: compute by learner ======================= */
+function fig4() {
+  const host = document.getElementById('fig4-chart');
+  const grid = h('div', 'bt');
+  grid.style.gridTemplateColumns = 'minmax(190px,270px) minmax(260px,1fr)';
+  const max = Math.max.apply(null, LEARNERS.map(function (l) { return Math.max(l.parity, l.fast); }));
+  LEARNERS.forEach(function (l) {
+    const lab = h('div', 'lab2');
+    lab.appendChild(document.createTextNode(l.name));
+    lab.appendChild(h('div', 'muted', l.sub));
+    grid.appendChild(lab);
+    const pair = h('div', 'pair');
+    ['parity', 'fast'].forEach(function (tool) {
+      const cell = h('div', 'cell');
+      const bar = h('div', 'bar thin bg-' + tool);
+      bar.style.width = 'calc((100% - 40px) * ' + (l[tool] / max).toFixed(4) + ')';
+      bar.tabIndex = 0;
+      bar.setAttribute('role', 'img');
+      bar.setAttribute('aria-label', l.name + ', ' + TOOLS[tool] + ': ' + l[tool] + ' job-seconds');
+      bindTip(bar, function () {
+        return { title: l.name, lines: [
+          { key: tool, value: l[tool] + ' job-s', text: TOOLS[tool] },
+          { text: tool === 'fast' ? 'parity \u00f7 fast: ' + num(l.parity / l.fast, 1) : 'summed over the pipeline\u2019s jobs' },
+        ] };
+      });
+      cell.appendChild(bar);
+      cell.appendChild(h('span', 'val', String(l[tool])));
+      pair.appendChild(cell);
+    });
+    grid.appendChild(pair);
+  });
+  host.appendChild(grid);
+  tableView('fig4-table', ['learner', 'parity, job-s', 'fast, job-s', 'parity \u00f7 fast'],
+    LEARNERS.map(function (l) { return [l.name, String(l.parity), String(l.fast), num(l.parity / l.fast, 1)]; }), [1, 2, 3]);
+}
+
+/* ======================= figure 5: worker scaling ======================= */
+function fig5() {
+  const host = document.getElementById('fig5-chart');
+  responsive(host, function (width) {
+    const W = Math.max(520, width), H = 310;
+    const m = { l: 46, r: 158, t: 14, b: 40 };
+    const xmax = 26, ymax = 140;
+    const x = function (w) { return m.l + w / xmax * (W - m.l - m.r); };
+    const y = function (v) { return m.t + (1 - v / ymax) * (H - m.t - m.b); };
+    const svg = s('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'img',
+      'aria-label': 'Line chart of the Q and g training time against the number of workers for the two pytlverse profiles, with R at 26 workers' });
+    host.appendChild(svg);
+    for (let v = 0; v <= ymax; v += 20) {
+      s('line', { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), class: v === 0 ? 'axisline' : 'gridline' }, svg);
+      stext(svg, m.l - 8, y(v) + 4, num(v, 0) + (v === ymax ? ' s' : ''), { 'text-anchor': 'end', class: 'tick' });
+    }
+    SCALING.workers.forEach(function (w) {
+      stext(svg, x(w), H - m.b + 18, String(w), { 'text-anchor': 'middle', class: 'tick' });
+    });
+    stext(svg, (m.l + W - m.r) / 2, H - 4, 'workers (n_jobs)', { 'text-anchor': 'middle' });
+    ['parity', 'fast'].forEach(function (k) {
+      const pts = SCALING.workers.map(function (w, i) { return x(w) + ',' + y(SCALING[k][i]); });
+      s('polyline', { points: pts.join(' '), class: 'series-line stroke-' + k }, svg);
+      SCALING.workers.forEach(function (w, i) {
+        s('circle', { cx: x(w), cy: y(SCALING[k][i]), r: 4, class: 'dot fill-' + k }, svg);
+      });
+    });
+    // R point
+    s('circle', { cx: x(26), cy: y(SCALING.r26), r: 5.5, class: 'dot fill-r' }, svg);
+    // end labels, nudged apart so they never touch
+    const last = SCALING.workers.length - 1;
+    const labs = [
+      { y: y(SCALING.r26), t: 'R tlverse ' + num(SCALING.r26, 1) + ' s' },
+      { y: y(SCALING.parity[last]), t: 'parity ' + num(SCALING.parity[last], 1) + ' s' },
+      { y: y(SCALING.fast[last]), t: 'fast ' + num(SCALING.fast[last], 1) + ' s' },
+    ].sort(function (a, b) { return a.y - b.y; });
+    for (let i = 1; i < labs.length; i++) labs[i].y = Math.max(labs[i].y, labs[i - 1].y + 15);
+    labs.forEach(function (l) { stext(svg, x(26) + 10, l.y + 4, l.t, { class: 'ink halo' }); });
+    // crosshair layer
+    const cross = s('line', { y1: m.t, y2: H - m.b, class: 'crosshair', visibility: 'hidden' }, svg);
+    const hit = s('rect', { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, class: 'hit', tabindex: 0 }, svg);
+    function content(i) {
+      const w = SCALING.workers[i];
+      const lines = [
+        { key: 'parity', value: num(SCALING.parity[i], 1) + ' s', text: TOOLS.parity + (w === 1 ? ' (sequential)' : ' (threads)') },
+        { key: 'fast', value: num(SCALING.fast[i], 1) + ' s', text: TOOLS.fast + (w === 1 ? ' (sequential)' : ' (processes)') },
+      ];
+      if (w === 26) lines.push({ key: 'r', value: num(SCALING.r26, 1) + ' s', text: TOOLS.r });
+      return { title: w + (w === 1 ? ' worker' : ' workers'), lines: lines };
+    }
+    function at(i, cx, cy) {
+      cross.setAttribute('x1', x(SCALING.workers[i]));
+      cross.setAttribute('x2', x(SCALING.workers[i]));
+      cross.setAttribute('visibility', 'visible');
+      showTip(content(i), cx, cy);
+    }
+    hit.addEventListener('pointermove', function (e) {
+      const r = svg.getBoundingClientRect();
+      const px = (e.clientX - r.left) * (W / r.width);
+      let best = 0, bd = Infinity;
+      SCALING.workers.forEach(function (w, i) { const dd = Math.abs(x(w) - px); if (dd < bd) { bd = dd; best = i; } });
+      at(best, e.clientX, e.clientY);
+    });
+    hit.addEventListener('pointerleave', function () { cross.setAttribute('visibility', 'hidden'); hideTip(); });
+    let fi = SCALING.workers.length - 1;
+    hit.addEventListener('focus', function () { const r = hit.getBoundingClientRect(); at(fi, r.left + r.width * 0.9, r.top + 30); });
+    hit.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        fi = Math.max(0, Math.min(SCALING.workers.length - 1, fi + (e.key === 'ArrowRight' ? 1 : -1)));
+        const r = hit.getBoundingClientRect(); at(fi, r.left + (x(SCALING.workers[fi]) - m.l) * r.width / (W - m.l - m.r), r.top + 30);
+        e.preventDefault();
+      }
+    });
+    hit.addEventListener('blur', function () { cross.setAttribute('visibility', 'hidden'); hideTip(); });
+  });
+  tableView('fig5-table', ['workers', 'parity, s', 'fast, s', 'R tlverse, s'],
+    SCALING.workers.map(function (w, i) { return [String(w), num(SCALING.parity[i], 1), num(SCALING.fast[i], 1), w === 26 ? num(SCALING.r26, 1) : '\u2014']; }),
+    [0, 1, 2, 3]);
+}
+
+/* ======================= figure 6: memory over time ======================= */
+function memChart(hostId, n) {
+  const host = document.getElementById(hostId);
+  const data = MEM[String(n)];
+  const phases = RPHASES[n];
+  const xmax = n === 10000 ? 225 : 510, xstep = n === 10000 ? 30 : 60, ymax = 24;
+  responsive(host, function (width) {
+    const W = Math.max(560, width), H = 270;
+    const m = { l: 46, r: 120, t: 30, b: 34 };
+    const x = function (t) { return m.l + t / xmax * (W - m.l - m.r); };
+    const y = function (v) { return m.t + (1 - v / ymax) * (H - m.t - m.b); };
+    const svg = s('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'img',
+      'aria-label': 'Line chart of resident memory over time at n = ' + num(n, 0) + ' for R tlverse and the two pytlverse profiles' });
+    host.appendChild(svg);
+    stext(svg, 0, 13, 'n = ' + num(n, 0), { class: 'ink', 'font-weight': '650' });
+    for (let v = 0; v <= ymax; v += 4) {
+      s('line', { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), class: v === 0 ? 'axisline' : 'gridline' }, svg);
+      stext(svg, m.l - 8, y(v) + 4, v + (v === ymax ? ' GB' : ''), { 'text-anchor': 'end', class: 'tick' });
+    }
+    for (let t = 0; t <= xmax - 5; t += xstep) {
+      stext(svg, x(t), H - m.b + 18, t + (t + xstep > xmax - 5 ? ' s' : ''), { 'text-anchor': 'middle', class: 'tick' });
+    }
+    // R phase boundaries
+    phases.forEach(function (p, i) {
+      if (i > 0) s('line', { x1: x(p.a), x2: x(p.a), y1: m.t - 14, y2: H - m.b, class: 'phase-line' }, svg);
+      const lbl = stext(svg, (x(p.a) + x(p.b)) / 2, m.t - 6, p.label, { 'text-anchor': 'middle' });
+      if (lbl.getComputedTextLength() > x(p.b) - x(p.a) - 6) lbl.remove();
+    });
+    // series
+    ORDER.forEach(function (k) {
+      const pts = data[k].map(function (r) { return x(r[0]) + ',' + y(r[1]); });
+      s('polyline', { points: pts.join(' '), class: 'series-line stroke-' + k }, svg);
+    });
+    // labels at each series' peak, placed where they touch no line and no other label
+    const pts = [];
+    ORDER.forEach(function (k) {
+      const arr = data[k];
+      for (let i = 0; i < arr.length; i++) {
+        const x1 = x(arr[i][0]), y1 = y(arr[i][1]);
+        pts.push([x1, y1]);
+        if (i + 1 < arr.length) {
+          const x2 = x(arr[i + 1][0]), y2 = y(arr[i + 1][1]);
+          const steps = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 3);
+          for (let j = 1; j < steps; j++) pts.push([x1 + (x2 - x1) * j / steps, y1 + (y2 - y1) * j / steps]);
+        }
+      }
+    });
+    const placed = [];
+    function free(b) {
+      if (b.x0 < m.l + 2 || b.x1 > W - 2 || b.y0 < m.t || b.y1 > H - m.b - 2) return false;
+      for (const p of pts) if (p[0] >= b.x0 - 3 && p[0] <= b.x1 + 3 && p[1] >= b.y0 - 3 && p[1] <= b.y1 + 3) return false;
+      for (const q of placed) if (!(b.x1 < q.x0 - 4 || b.x0 > q.x1 + 4 || b.y1 < q.y0 - 2 || b.y0 > q.y1 + 2)) return false;
+      return true;
+    }
+    const cands = [];
+    [-8, -22, -36, -50, -64].forEach(function (dy) { cands.push([8, dy, 'start'], [-8, dy, 'end'], [0, dy - 6, 'middle']); });
+    [16, 30, 44].forEach(function (dy) { cands.push([8, dy, 'start'], [-8, dy, 'end']); });
+    ['r', 'fast', 'parity'].forEach(function (k) {
+      let pk = data[k][0];
+      data[k].forEach(function (r) { if (r[1] > pk[1]) pk = r; });
+      const px = x(pk[0]), py = y(pk[1]);
+      const t = stext(svg, 0, 0, (k === 'r' ? 'R' : k) + ': peak ' + num(pk[1], 2) + ' GB', { class: 'ink halo' });
+      const w = t.getComputedTextLength();
+      let pick = null;
+      for (const c of cands) {
+        const x0 = c[2] === 'start' ? px + c[0] : c[2] === 'end' ? px + c[0] - w : px - w / 2;
+        const b = { x0: x0, x1: x0 + w, y0: py + c[1] - 10, y1: py + c[1] + 3, c: c };
+        if (free(b)) { pick = b; break; }
+      }
+      if (!pick) { const c = cands[0]; pick = { x0: px + 8, x1: px + 8 + w, y0: py - 18, y1: py - 5, c: c }; }
+      placed.push(pick);
+      if (Math.abs(pick.c[1]) > 20) {
+        const qx = Math.max(pick.x0, Math.min(px, pick.x1)), qy = Math.max(pick.y0, Math.min(py, pick.y1));
+        s('line', { x1: px, y1: py, x2: qx, y2: qy, class: 'phase-line' }, svg);
+      }
+      s('circle', { cx: px, cy: py, r: 4, class: 'dot fill-' + k }, svg);
+      t.setAttribute('x', pick.c[2] === 'middle' ? px : px + pick.c[0]);
+      t.setAttribute('y', py + pick.c[1]);
+      t.setAttribute('text-anchor', pick.c[2]);
+      svg.appendChild(t);
+    });
+    // crosshair
+    const cross = s('line', { y1: m.t, y2: H - m.b, class: 'crosshair', visibility: 'hidden' }, svg);
+    const hit = s('rect', { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, class: 'hit', tabindex: 0 }, svg);
+    function valueAt(k, t) {
+      const arr = data[k];
+      const end = arr[arr.length - 1][0];
+      if (t > end + 0.6) return { text: 'finished at ' + num(end, 0) + ' s' };
+      let best = arr[0], bd = Infinity;
+      arr.forEach(function (r) { const dd = Math.abs(r[0] - t); if (dd < bd) { bd = dd; best = r; } });
+      return { value: num(best[1], 2) + ' GB', proc: best[3] };
+    }
+    function show(t, cx, cy) {
+      t = Math.max(0, Math.min(xmax, t));
+      cross.setAttribute('x1', x(t)); cross.setAttribute('x2', x(t)); cross.setAttribute('visibility', 'visible');
+      const ph = phases.find(function (p) { return t >= p.a && t < p.b; });
+      const lines = ORDER.map(function (k) {
+        const v = valueAt(k, t);
+        return v.value ? { key: k, value: v.value, text: TOOLS[k] + ' \u00b7 ' + v.proc + (v.proc === 1 ? ' process' : ' processes') }
+                       : { key: k, text: TOOLS[k] + ': ' + v.text };
+      });
+      showTip({ title: 't = ' + num(t, 0) + ' s' + (ph ? ' \u00b7 R in ' + ph.label : ''), lines: lines }, cx, cy);
+    }
+    hit.addEventListener('pointermove', function (e) {
+      const r = svg.getBoundingClientRect();
+      const px = (e.clientX - r.left) * (W / r.width);
+      show((px - m.l) / (W - m.l - m.r) * xmax, e.clientX, e.clientY);
+    });
+    hit.addEventListener('pointerleave', function () { cross.setAttribute('visibility', 'hidden'); hideTip(); });
+    let ft = 0;
+    hit.addEventListener('focus', function () { const r = hit.getBoundingClientRect(); show(ft, r.left + 20, r.top + 20); });
+    hit.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        ft = Math.max(0, Math.min(xmax, ft + (e.key === 'ArrowRight' ? 1 : -1) * (n === 10000 ? 5 : 10)));
+        const r = hit.getBoundingClientRect(); show(ft, r.left + ft / xmax * r.width, r.top + 20);
+        e.preventDefault();
+      }
+    });
+    hit.addEventListener('blur', function () { cross.setAttribute('visibility', 'hidden'); hideTip(); });
+  });
+}
+function fig6() {
+  memChart('fig6a', 10000);
+  memChart('fig6b', 30000);
+  const rows = [];
+  [10000, 30000].forEach(function (n) {
+    const data = MEM[String(n)];
+    const step = n === 10000 ? 10 : 20;
+    const end = data.r[data.r.length - 1][0];
+    for (let t = 0; t <= end + step; t += step) {
+      const cells = ORDER.map(function (k) {
+        const arr = data[k];
+        if (t > arr[arr.length - 1][0] + 0.6) return '\u2014';
+        let best = arr[0], bd = Infinity;
+        arr.forEach(function (r) { const dd = Math.abs(r[0] - t); if (dd < bd) { bd = dd; best = r; } });
+        return num(best[1], 2);
+      });
+      if (cells.every(function (c) { return c === '\u2014'; })) continue;
+      rows.push([num(n, 0), String(t)].concat(cells));
+    }
+  });
+  tableView('fig6-table', ['n', 't, s', 'R tlverse, GB', 'parity, GB', 'fast, GB'], rows, [0, 1, 2, 3, 4],
+    'Show the samples as a table (every 10 s / 20 s; \u2014 = finished)');
+}
+
+/* ======================= theme toggle ======================= */
+(function () {
+  const btn = document.getElementById('theme');
+  const root = document.documentElement;
+  const mq = window.matchMedia('(prefers-color-scheme: dark)');
+  const current = function () { return root.getAttribute('data-theme') || (mq.matches ? 'dark' : 'light'); };
+  const label = function () {
+    const dark = current() === 'dark';
+    btn.textContent = dark ? 'Light' : 'Dark';
+    btn.setAttribute('aria-pressed', String(dark));
+  };
+  label();
+  btn.addEventListener('click', function () {
+    const next = current() === 'dark' ? 'light' : 'dark';
+    root.setAttribute('data-theme', next);
+    try { localStorage.setItem('theme', next); } catch (e) {}
+    label();
+  });
+  mq.addEventListener('change', function () {
+    let s = null;
+    try { s = localStorage.getItem('theme'); } catch (e) {}
+    if (s !== 'light' && s !== 'dark') label();
+  });
+})();
+
+fig1(); fig2(); fig3(); fig4(); fig5(); fig6();
+})();
+</script>
+</body>
+</html>

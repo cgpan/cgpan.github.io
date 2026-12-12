@@ -1,0 +1,107 @@
+{
+  "updated": "2026-12-11",
+  "sources": {
+    "otr": "pytlverse repository, benchmarks/results/single_stage_benchmark.csv and results.md (measured 2026-10-12)",
+    "ate": "measured 2026-12-11 with the scripts in _dev/bench, 26 workers per tool, each run a fresh command: medians of 2 (R) or 3 (pytlverse) runs at n = 10,000 and of 1 (R) or 3 (pytlverse) runs at n = 30,000"
+  },
+  "charts": {
+    "ate": {
+      "title": "Average treatment effect with tmle3: wall time and peak memory",
+      "sub": "tmle_ATE, Algebra 2 against Basic Math, Q and g super learners; 26 workers per tool",
+      "series": ["r", "parity", "fast"],
+      "ref": "r",
+      "metrics": [
+        {"key": "wall", "label": "Wall time", "unit": "s", "ratio": "faster"},
+        {"key": "ws", "label": "Peak memory", "unit": "GB", "ratio": "less"}
+      ],
+      "groups": [
+        {
+          "label": "n = 10,000",
+          "data": {
+            "wall": {"r": 89.50, "parity": 15.72, "fast": 17.04},
+            "ws": {"r": 13.67, "parity": 0.773, "fast": 9.22}
+          },
+          "runs": {
+            "wall": {"r": [90.02, 88.99], "parity": [15.58, 16.00, 15.72], "fast": [16.91, 17.50, 17.04]},
+            "ws": {"r": [13.87, 13.48], "parity": [0.773, 0.841, 0.755], "fast": [9.22, 9.41, 9.13]}
+          }
+        },
+        {
+          "label": "n = 30,000",
+          "data": {
+            "wall": {"r": 167.06, "parity": 33.98, "fast": 25.62},
+            "ws": {"r": 20.04, "parity": 1.10, "fast": 9.48}
+          },
+          "runs": {
+            "wall": {"parity": [33.98, 34.05, 33.70], "fast": [25.56, 25.94, 25.62]},
+            "ws": {"parity": [1.10, 1.08, 1.39], "fast": [9.48, 9.34, 9.58]}
+          },
+          "note": {"r": "one run"}
+        }
+      ],
+      "caption": "Median of 2 (R) or 3 (pytlverse) runs; one R run at n = 30,000. Wall time covers the whole script, from start to exit. Peak memory is the largest total working set of all R or Python processes, sampled every second."
+    },
+    "otr": {
+      "title": "Single-stage treatment rule: wall time and peak memory",
+      "sub": "tmle3mopttx blip fit, CV-TMLE, two rules and their values; 26 workers per tool",
+      "series": ["r", "parity", "fast"],
+      "ref": "r",
+      "metrics": [
+        {"key": "wall", "label": "Wall time", "unit": "s", "ratio": "faster"},
+        {"key": "ws", "label": "Peak memory", "unit": "GB", "ratio": "less"}
+      ],
+      "groups": [
+        {
+          "label": "n = 10,000",
+          "data": {
+            "wall": {"r": 213.76, "parity": 21.60, "fast": 18.19},
+            "ws": {"r": 15.64, "parity": 0.944, "fast": 9.95}
+          },
+          "runs": {
+            "wall": {"r": [217.03, 210.49], "parity": [21.04, 21.60, 22.41], "fast": [18.15, 18.39, 18.19]},
+            "ws": {"r": [15.53, 15.74], "parity": [0.961, 0.930, 0.944], "fast": [9.93, 10.00, 9.95]}
+          }
+        },
+        {
+          "label": "n = 30,000",
+          "data": {
+            "wall": {"r": 495.03, "parity": 44.68, "fast": 26.74},
+            "ws": {"r": 21.66, "parity": 1.54, "fast": 11.09}
+          },
+          "note": {"r": "one run", "parity": "one run", "fast": "one run"}
+        }
+      ],
+      "caption": "Median of 2 (R) or 3 (pytlverse) runs at n = 10,000; one run per tool at n = 30,000. Wall time covers the whole command, from start to exit. Peak memory is the largest total working set of all R or Python processes, sampled every second."
+    },
+    "otr_phases": {
+      "title": "Single-stage treatment rule: time per step at n = 10,000",
+      "sub": "Each script's own timers, medians; the steps run one after another",
+      "series": ["r", "parity", "fast"],
+      "ref": "r",
+      "metrics": [
+        {"key": "t", "label": "Seconds", "unit": "s", "ratio": "faster"}
+      ],
+      "groups": [
+        {"label": "Initial likelihood (Q and g)", "data": {"t": {"r": 79.18, "parity": 11.71, "fast": 11.48}}},
+        {"label": "Blip fits and rule (make_params)", "data": {"t": {"r": 103.17, "parity": 5.98, "fast": 2.12}}},
+        {"label": "CV-TMLE (fit_tmle3)", "data": {"t": {"r": 20.28, "parity": 0.26, "fast": 0.31}}},
+        {"label": "extract_tmle_components", "data": {"t": {"r": 7.00, "parity": 0.008, "fast": 0.008}}}
+      ],
+      "caption": "Small values are drawn as thin bars; the labels give every value. The fast profile starts its worker processes inside the initial-likelihood step."
+    },
+    "ate_phases": {
+      "title": "Average treatment effect: time per step at n = 10,000",
+      "sub": "Each script's own timers, medians",
+      "series": ["r", "parity", "fast"],
+      "ref": "r",
+      "metrics": [
+        {"key": "t", "label": "Seconds", "unit": "s", "ratio": "faster"}
+      ],
+      "groups": [
+        {"label": "Initial likelihood (Q and g)", "data": {"t": {"r": 75.97, "parity": 12.51, "fast": 12.76}}},
+        {"label": "Targeting (fit_tmle3)", "data": {"t": {"r": 9.67, "parity": 0.318, "fast": 0.503}}}
+      ],
+      "caption": "R: runs with seeds 1 and 2; pytlverse: three runs per profile."
+    }
+  }
+}

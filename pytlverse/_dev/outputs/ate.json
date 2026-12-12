@@ -1,0 +1,40 @@
+{
+ "meta": {
+  "slug": "ate",
+  "run_at": "2026-12-11T20:16:19",
+  "python": "3.11.7",
+  "pytlverse": "0.1.0",
+  "platform": "Windows-10-10.0.26300-SP0",
+  "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+  "cpu_count": 28,
+  "profile_at_end": "parity",
+  "n_jobs_at_end": 26
+ },
+ "chunks": [
+  {
+   "hash": "b81437ca40f6",
+   "output": "course_g9\n1    1.303\n2    1.980\n3    2.572\n4    2.909\nName: math_gpa_g9, dtype: float64\ncourse 4 minus course 1: 1.606\n",
+   "seconds": 0.742
+  },
+  {
+   "hash": "0dc67a089776",
+   "output": "",
+   "seconds": 0.951
+  },
+  {
+   "hash": "5b814b7d0405",
+   "output": "A tmle3_Fit that took 1 step(s)\n  type                 param  init_est  tmle_est        se     lower     upper  psi_transformed  \\\n0  ATE  ATE[Y_{A=4}-Y_{A=1}]  0.100325  0.158586  0.019681  0.120012  0.197159         0.158586   \n\n   lower_transformed  upper_transformed  \n0           0.120012           0.197159  \n",
+   "seconds": 12.112
+  },
+  {
+   "hash": "c12ceb31eb87",
+   "output": "Lrnr_xgboost_50_1                     0.6431\nLrnr_xgboost_100_1                    0.0000\nLrnr_xgboost_500_1                    0.0000\nLrnr_mean                             0.0000\nLrnr_glm_fast_TRUE_Cholesky           0.3569\nLrnr_glmnet_deviance_10_1_100_TRUE    0.0000\ndtype: float64\n",
+   "seconds": 0.0
+  },
+  {
+   "hash": "413bc7da7966",
+   "output": "                  param  init_est  tmle_est     se  lower  upper\n             E[Y_{A=1}]    2.0483    1.9161 0.0137 1.8892 1.9430\n             E[Y_{A=2}]    2.1498    2.1475 0.0080 2.1319 2.1631\n             E[Y_{A=3}]    2.2886    2.2873 0.0110 2.2657 2.3089\n             E[Y_{A=4}]    2.1486    2.0865 0.0153 2.0566 2.1164\nE[Y_{A=2}] - E[Y_{A=1}]    0.1015    0.2314 0.0142 0.2036 0.2591\nE[Y_{A=3}] - E[Y_{A=1}]    0.2403    0.3712 0.0159 0.3401 0.4023\nE[Y_{A=4}] - E[Y_{A=1}]    0.1003    0.1704 0.0187 0.1337 0.2071\n",
+   "seconds": 3.33
+  }
+ ]
+}

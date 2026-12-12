@@ -1,0 +1,50 @@
+{
+ "meta": {
+  "slug": "multistage",
+  "run_at": "2026-12-11T20:24:31",
+  "python": "3.11.7",
+  "pytlverse": "0.1.0",
+  "platform": "Windows-10-10.0.26300-SP0",
+  "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+  "cpu_count": 28,
+  "profile_at_end": "parity",
+  "n_jobs_at_end": 26
+ },
+ "chunks": [
+  {
+   "hash": "c55e55ce7f46",
+   "output": "",
+   "seconds": 1.133
+  },
+  {
+   "hash": "8bdbf73f0477",
+   "output": "",
+   "seconds": 0.0
+  },
+  {
+   "hash": "89a46a0e1324",
+   "output": "",
+   "seconds": 0.988
+  },
+  {
+   "hash": "82949f0760bb",
+   "output": "G9 0.05 ['NoRetakeRule']\nG10 0.04 ['PrerequisiteRule', 'NoRetakeRule']\nG11 0.03 ['PrerequisiteRule', 'NoRetakeRule']\nG12 0.03 ['PrerequisiteRule']\n",
+   "seconds": 0.092
+  },
+  {
+   "hash": "1d5f2c46bd03",
+   "output": "stage    K  n_trimmed_cells  n_changed  stage_tmle_est  value_psi  value_se\n   G9    4            13256       6729          2.3150     2.3054    0.0076\n  G10    5            25443       6924          2.3429     2.2507    0.0082\n  G11    6            28468       5810          2.2979     2.2425    0.0086\n  G12    7            32524       3691          2.2698     2.2288    0.0081\nfinal <NA>             <NA>       <NA>             NaN     2.3054    0.0104\n",
+   "seconds": 184.861
+  },
+  {
+   "hash": "10aa614fa366",
+   "output": "Geometry > Algebra 2 > Precalculus > Calculus       1492\nGeometry > Algebra 2 > Precalculus > Precalculus    1149\nAlgebra 1 > Geometry > Algebra 2 > Precalculus      1017\nAlgebra 2 > Geometry > Algebra 2 > Precalculus       953\nGeometry > Algebra 1 > Geometry > Algebra 2          602\nAlgebra 1 > Geometry > Algebra 2 > Geometry          508\nAlgebra 1 > Geometry > Algebra 1 > Geometry          442\nBasic Math > Algebra 1 > Geometry > Algebra 1        361\n\n162 different sequences for 10000 students\n",
+   "seconds": 0.032
+  },
+  {
+   "hash": "3ca16eefcbd2",
+   "output": "value of the rule: 2.3054 (SE 0.0104), 95% CI 2.2849 to 2.3258\nobserved mean:     2.2131\ngain:              0.0923\n",
+   "seconds": 0.0
+  }
+ ]
+}

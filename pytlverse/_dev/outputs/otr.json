@@ -1,0 +1,40 @@
+{
+ "meta": {
+  "slug": "otr",
+  "run_at": "2026-12-11T20:24:57",
+  "python": "3.11.7",
+  "pytlverse": "0.1.0",
+  "platform": "Windows-10-10.0.26300-SP0",
+  "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+  "cpu_count": 28,
+  "profile_at_end": "parity",
+  "n_jobs_at_end": 26
+ },
+ "chunks": [
+  {
+   "hash": "0023f5727c9b",
+   "output": "",
+   "seconds": 2.087
+  },
+  {
+   "hash": "001f4268474a",
+   "output": "   tmle_est      se   lower   upper\n0    2.3404  0.0115  2.3178  2.3629\nseconds per step: {'task': 0.001, 'initial_likelihood': 14.215, 'params': 7.013, 'fit_tmle3': 0.236, 'extract': 0.002, 'total': 21.468}\n",
+   "seconds": 21.568
+  },
+  {
+   "hash": "1042775b2cd4",
+   "output": "   blip.1  blip.2  blip.3  blip.4\n0     0.0   0.191   0.351   0.193\n1     0.0   0.223   0.560   0.686\n2     0.0   0.080   0.216   0.102\n3     0.0   0.189   0.430   0.423\n4     0.0   0.285   0.691   0.887\nlevel\n1     249\n2    1152\n3    6832\n4    1767\nName: n, dtype: int64\n",
+   "seconds": 0.023
+  },
+  {
+   "hash": "71feb6e96477",
+   "output": "level            1     2     3     4\nunconstrained  249  1152  6832  1767\nfeasible        50  1859  6669  1422\nfallback: 0 students; recommendation changed: 1096 students\n",
+   "seconds": 0.002
+  },
+  {
+   "hash": "95942ddc13fd",
+   "output": "                  psi      se  ci_lower  ci_upper\nunconstrained  2.3404  0.0115    2.3178    2.3629\nfeasible       2.3196  0.0109    2.2983    2.3409\nobserved mean GPA: 2.1995\n",
+   "seconds": 0.043
+  }
+ ]
+}

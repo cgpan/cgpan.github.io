@@ -1,0 +1,25 @@
+{
+ "meta": {
+  "slug": "install",
+  "run_at": "2026-12-11T20:12:03",
+  "python": "3.11.7",
+  "pytlverse": "0.1.0",
+  "platform": "Windows-10-10.0.26300-SP0",
+  "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+  "cpu_count": 28,
+  "profile_at_end": "parity",
+  "n_jobs_at_end": 26
+ },
+ "chunks": [
+  {
+   "hash": "c61acb38d5d0",
+   "output": "0.1.0\nOptions(n_jobs=26, backend='threads', profile='parity', seed=0, xgb_tree_method='exact', verbose=False)\n",
+   "seconds": 0.0
+  },
+  {
+   "hash": "f72b22204011",
+   "output": "inside the block:  fast loky hist\noutside the block: parity threads exact\n",
+   "seconds": 0.0
+  }
+ ]
+}
